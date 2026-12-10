@@ -1,0 +1,116 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Participant {
+  id               String     @id @default(cuid())
+  fullName         String
+  phone            String     @unique
+  email            String?
+  marketingConsent Boolean    @default(false)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  plays            GamePlay[]
+  wins             Winner[]
+}
+
+model Prize {
+  id               String     @id @default(cuid())
+  name             String
+  description      String
+  type             String
+  quantity         Int
+  remaining        Int
+  active           Boolean    @default(true)
+  claimInstructions String?
+  segmentKey       String     @unique
+  color            String
+  isWinning        Boolean    @default(true)
+  sortOrder        Int        @default(0)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  plays            GamePlay[]
+  wins             Winner[]
+}
+
+model GamePlay {
+  id            String      @id @default(cuid())
+  participantId String
+  participant   Participant @relation(fields: [participantId], references: [id])
+  playDate      String
+  result        String
+  prizeId       String?
+  prize         Prize?      @relation(fields: [prizeId], references: [id])
+  segmentKey    String
+  createdAt     DateTime    @default(now())
+
+  @@index([participantId, playDate])
+  @@index([playDate])
+}
+
+model Winner {
+  id            String      @id @default(cuid())
+  participantId String
+  participant   Participant @relation(fields: [participantId], references: [id])
+  prizeId       String
+  prize         Prize       @relation(fields: [prizeId], references: [id])
+  winningDate   String
+  claimStatus   String      @default("pending")
+  claimDate     DateTime?
+  createdAt     DateTime    @default(now())
+
+  @@unique([participantId, winningDate])
+  @@index([winningDate])
+}
+
+model DailyCampaign {
+  id                String   @id @default(cuid())
+  date              String   @unique
+  winnerQuota       Int
+  coffeeWins        Int      @default(0)
+  snacksWins        Int      @default(0)
+  totalParticipants Int      @default(0)
+  totalSpins        Int      @default(0)
+  totalWinners      Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model CampaignConfig {
+  id                    String  @id @default("default")
+  enabled               Boolean @default(true)
+  maxPlaysPerDay        Int     @default(2)
+  carryForwardUnclaimed Boolean @default(false)
+  whatsappNumber        String  @default("+250790533144")
+  websiteUrl            String  @default("https://homehelp.rw")
+  instagramUrl          String  @default("https://www.instagram.com/homehelp.rw")
+}
+
+model AdminUser {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         String   @default("admin")
+  createdAt    DateTime @default(now())
+}
+
+model AnalyticsEvent {
+  id        String   @id @default(cuid())
+  name      String
+  path      String?
+  meta      String?
+  sessionId String?
+  createdAt DateTime @default(now())
+
+  @@index([name, createdAt])
+  @@index([createdAt])
+  @@index([sessionId])
+}
