@@ -3,7 +3,9 @@ import { PrismaNeon } from "@prisma/adapter-neon";
 import { PrismaClient } from "@prisma/client";
 import ws from "ws";
 
+// Vercel serverless: prefer HTTP fetch for pool queries (WebSockets are flaky there).
 neonConfig.webSocketConstructor = ws;
+neonConfig.poolQueryViaFetch = true;
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
@@ -20,37 +22,23 @@ function createPrismaClient() {
     globalForPrisma.neonPool ??
     new Pool({
       connectionString,
-      max: 3,
-      idleTimeoutMillis: 20_000,
-      connectionTimeoutMillis: 8_000,
+      max: 1, // one connection per serverless isolate
+      idleTimeoutMillis: 5_000,
+      connectionTimeoutMillis: 10_000,
     });
   globalForPrisma.neonPool = pool;
 
   const adapter = new PrismaNeon(pool);
   return new PrismaClient({
     adapter,
-    log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
+    log: ["error"],
   });
 }
 
 export const prisma = globalForPrisma.prisma ?? createPrismaClient();
 
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
-}
-
-/** Background ping — keeps Neon compute + pool warm without blocking requests. */
-function pingDb() {
-  void prisma.$queryRaw`SELECT 1`.catch(() => undefined);
-}
-
-pingDb();
-
-if (typeof setInterval !== "undefined") {
-  // Neon default suspend ~5m; ping often enough while the app is running.
-  const keepAlive = setInterval(pingDb, 45_000);
-  keepAlive.unref?.();
-}
+// Reuse across warm Vercel invocations
+globalForPrisma.prisma = prisma;
 
 function isTransientDbError(err: unknown) {
   const code =
@@ -62,13 +50,13 @@ function isTransientDbError(err: unknown) {
     code === "P1017" ||
     code === "P1001" ||
     code === "P2024" ||
-    /closed the connection|connection pool|Can't reach|Connection terminated|ECONNRESET|ETIMEDOUT|WebSocket/i.test(
+    /closed the connection|connection pool|Can't reach|Connection terminated|ECONNRESET|ETIMEDOUT|WebSocket|fetch failed|Timeout/i.test(
       message,
     )
   );
 }
 
-/** Soft retry for dropped Neon/WebSocket connections — never blocks on warm-up. */
+/** Soft retry for dropped Neon connections — never blocks on warm-up. */
 export async function withDb<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= retries; attempt++) {
@@ -77,8 +65,7 @@ export async function withDb<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
     } catch (err) {
       lastError = err;
       if (!isTransientDbError(err) || attempt === retries) break;
-      await new Promise((r) => setTimeout(r, 80 * (attempt + 1)));
-      pingDb();
+      await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
     }
   }
   throw lastError;

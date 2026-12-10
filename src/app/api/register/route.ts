@@ -136,6 +136,19 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     console.error("register failed", err);
+    const message = err instanceof Error ? err.message : String(err ?? "");
+    if (/SESSION_SECRET|ADMIN_SESSION_SECRET/i.test(message)) {
+      return NextResponse.json(
+        { error: "Server session is not configured. Check Vercel env vars." },
+        { status: 500 },
+      );
+    }
+    if (/DATABASE_URL|Can't reach|P1001|P1017|fetch failed|WebSocket/i.test(message)) {
+      return NextResponse.json(
+        { error: "Database connection failed. Check Neon DATABASE_URL on Vercel." },
+        { status: 500 },
+      );
+    }
     return NextResponse.json(
       { error: "Could not save your details. Please try again." },
       { status: 500 },
