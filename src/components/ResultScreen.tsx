@@ -153,7 +153,7 @@ export function ResultScreen({
             rel="noreferrer"
             onClick={() => track("website_click", { source: "result" })}
           >
-            Discover more about HomeHelp
+            Discover more
           </a>
           <a
             className="wa-icon-btn"

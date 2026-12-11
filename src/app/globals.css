@@ -48,12 +48,14 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;
   color: var(--apple-text);
   font-family: var(--font-sans);
   font-optical-sizing: auto;
   font-style: normal;
   font-variation-settings: "GRAD" 0;
   background: var(--apple-bg);
+  overflow-x: hidden;
 }
 
 a {
@@ -64,6 +66,8 @@ a {
   width: min(440px, 100%);
   margin: 0 auto;
   padding: 2.5rem 1.25rem 3rem;
+  padding-left: max(1.25rem, env(safe-area-inset-left));
+  padding-right: max(1.25rem, env(safe-area-inset-right));
 }
 
 .app-shell.clean {
@@ -72,6 +76,7 @@ a {
   align-items: stretch;
   gap: 1.75rem;
   min-height: 100vh;
+  min-height: 100dvh;
   justify-content: center;
 }
 
@@ -80,6 +85,7 @@ a {
   position: relative;
   isolation: isolate;
   min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: hidden;
   background: var(--hh-navy);
 }
@@ -156,6 +162,8 @@ a {
   position: relative;
   z-index: 3;
   min-height: 100vh;
+  min-height: 100dvh;
+  min-height: 100svh;
   padding-top: max(1.75rem, env(safe-area-inset-top) + 1rem);
   padding-bottom: max(1.5rem, env(safe-area-inset-bottom) + 0.75rem);
   justify-content: flex-start;
@@ -567,7 +575,7 @@ a {
   display: flex;
   flex-direction: column;
   width: min(360px, 100%);
-  max-height: min(90vh, 720px);
+  max-height: min(90vh, 90dvh, 720px);
   overflow: auto;
   animation: modal-pop 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
   -webkit-overflow-scrolling: touch;
@@ -723,7 +731,7 @@ a {
 .register-modal {
   width: min(360px, 100%);
   max-width: 100%;
-  max-height: min(90vh, 680px);
+  max-height: min(90vh, 90dvh, 680px);
   overflow: auto;
   animation: modal-pop 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
   -webkit-overflow-scrolling: touch;
@@ -993,11 +1001,14 @@ a {
   position: relative;
   display: grid;
   place-items: center;
-  width: min(360px, 92vw);
+  /* Cap by width and remaining viewport height so short phones still fit */
+  width: min(360px, 92vw, calc(100svh - 22.5rem));
+  max-width: 100%;
 }
 
 .carnival-frame {
-  width: min(380px, 94vw);
+  width: min(380px, 94vw, calc(100svh - 22.5rem));
+  max-width: 100%;
 }
 
 .wheel-pointer-top {
@@ -1163,7 +1174,7 @@ a {
   flex-direction: column;
   width: min(360px, 100%);
   max-width: 100%;
-  max-height: min(85vh, 560px);
+  max-height: min(85vh, 85dvh, 560px);
   overflow-x: hidden;
   overflow-y: auto;
   text-align: left;
@@ -1479,7 +1490,7 @@ a {
   display: flex;
   flex-direction: column;
   width: min(360px, 100%);
-  max-height: min(85vh, 560px);
+  max-height: min(85vh, 85dvh, 560px);
   overflow: auto;
   background: rgba(255, 255, 255, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.7);
@@ -2263,5 +2274,249 @@ table.admin-table {
 @media (min-width: 768px) {
   .result-actions {
     grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* ——— Mobile fit ——— */
+@media (max-width: 480px) {
+  .app-shell {
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
+
+  .app-shell.festive {
+    gap: 0.7rem;
+    padding-top: max(0.9rem, env(safe-area-inset-top) + 0.55rem);
+    padding-bottom: max(0.9rem, env(safe-area-inset-bottom) + 0.45rem);
+  }
+
+  .festive-brand {
+    margin-bottom: 0;
+  }
+
+  .festive-brand-logo,
+  .ux-skel-logo {
+    width: 58px;
+    height: 58px;
+  }
+
+  .intro {
+    padding: 0 0.25rem;
+  }
+
+  .intro h1 {
+    margin-bottom: 0.35rem;
+    font-size: clamp(1.55rem, 7vw, 1.9rem);
+  }
+
+  .intro p {
+    font-size: 0.92rem;
+    line-height: 1.35;
+    max-width: 18rem;
+  }
+
+  .wheel-stage {
+    gap: 0.5rem;
+    padding: 0.2rem 0 0;
+  }
+
+  .wheel-frame,
+  .carnival-frame,
+  .ux-skel-wheel {
+    width: min(300px, 82vw, calc(100svh - 21rem));
+  }
+
+  .spin-hub {
+    width: 64px;
+    height: 64px;
+  }
+
+  .app-shell.festive .spin-cta {
+    width: min(100%, 100%);
+    min-height: 48px;
+    border-radius: 14px;
+  }
+
+  .plays-left {
+    font-size: 0.8rem;
+  }
+
+  .festive-footer {
+    padding-top: 0.85rem;
+  }
+
+  .festive-footer-links {
+    gap: 0.3rem 0.7rem;
+  }
+
+  .festive-footer-link {
+    font-size: 0.78rem;
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .festive-footer-copy {
+    font-size: 0.68rem;
+    padding-inline: 0.5rem;
+  }
+
+  .festive-panel,
+  .register-modal.festive-panel,
+  .unlock-modal {
+    width: min(100%, 100%);
+    padding: 0.95rem 1rem 1.05rem !important;
+  }
+
+  .festive-logo {
+    width: 58px;
+    height: 58px;
+    margin-bottom: 0.45rem;
+  }
+
+  .festive-title {
+    font-size: 1.35rem !important;
+  }
+
+  .festive-script {
+    font-size: clamp(1.9rem, 9vw, 2.4rem) !important;
+  }
+
+  .festive-copy {
+    font-size: 0.9rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .btn-festive,
+  .btn-festive-ghost {
+    min-height: 46px;
+    font-size: 0.92rem;
+  }
+
+  .discover-homehelp-row {
+    margin: 0.2rem 0 0.55rem;
+  }
+
+  .discover-homehelp-row .wa-icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .thanks-brand-msg {
+    padding: 0.75rem 1rem;
+    font-size: 0.95rem;
+  }
+
+  .congrats-modal .result-actions-row .btn-festive,
+  .congrats-modal .result-actions-row .btn-festive-ghost {
+    font-size: 0.75rem;
+    padding: 0.6rem 0.4rem;
+  }
+
+  .congrats-overlay,
+  .register-overlay,
+  .discover-overlay,
+  .ad-overlay,
+  .howto-overlay,
+  .unlock-overlay {
+    padding: 0.5rem;
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    align-items: center;
+  }
+
+  .congrats-modal,
+  .register-modal,
+  .ad-modal {
+    max-height: min(88dvh, 88svh);
+  }
+
+  .festive-form input {
+    padding: 0.85rem 0.9rem !important;
+    font-size: 16px !important; /* prevent iOS zoom on focus */
+  }
+}
+
+/* Short phones / landscape-ish heights */
+@media (max-height: 740px) {
+  .app-shell.festive {
+    gap: 0.55rem;
+    padding-top: max(0.65rem, env(safe-area-inset-top) + 0.35rem);
+    padding-bottom: max(0.65rem, env(safe-area-inset-bottom) + 0.35rem);
+  }
+
+  .festive-brand-logo,
+  .ux-skel-logo,
+  .festive-logo {
+    width: 48px;
+    height: 48px;
+  }
+
+  .intro h1 {
+    margin-bottom: 0.2rem;
+    font-size: 1.45rem;
+  }
+
+  .intro p {
+    font-size: 0.84rem;
+  }
+
+  .wheel-frame,
+  .carnival-frame,
+  .ux-skel-wheel {
+    width: min(250px, 72vw, calc(100svh - 18.5rem));
+  }
+
+  .spin-hub {
+    width: 56px;
+    height: 56px;
+  }
+
+  .app-shell.festive .spin-cta {
+    min-height: 44px;
+  }
+
+  .festive-footer {
+    padding-top: 0.5rem;
+  }
+
+  .congrats-modal,
+  .register-modal,
+  .ad-modal,
+  .festive-panel {
+    max-height: min(92dvh, 92svh);
+  }
+}
+
+@media (max-height: 620px) {
+  .intro p {
+    display: none;
+  }
+
+  .wheel-frame,
+  .carnival-frame,
+  .ux-skel-wheel {
+    width: min(200px, 58vw, calc(100svh - 15.5rem));
+  }
+
+  .festive-footer-copy {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .wheel-frame,
+  .carnival-frame,
+  .ux-skel-wheel {
+    width: min(250px, 86vw, calc(100svh - 20rem));
+  }
+
+  .congrats-modal .result-actions-row {
+    flex-direction: column;
+  }
+
+  .congrats-modal .result-actions-row .btn-festive,
+  .congrats-modal .result-actions-row .btn-festive-ghost {
+    width: 100%;
+    font-size: 0.85rem;
   }
 }

@@ -423,10 +423,6 @@ export function SpinApp() {
                   Offers
                 </button>
               </nav>
-              <p className="festive-footer-copy">
-                © {new Date().getFullYear()} HomeHelp. Making Everyday Living
-                Easier.
-              </p>
             </footer>
           </>
         )}

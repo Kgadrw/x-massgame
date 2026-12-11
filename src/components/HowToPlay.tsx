@@ -34,13 +34,6 @@ export function HowToPlay({ open, onContinue, firstName }: Props) {
         aria-labelledby="howto-title"
         onClick={(e) => e.stopPropagation()}
       >
-        <img
-          src="/homehelp-xmas.png"
-          alt="HomeHelp"
-          className="festive-logo"
-          width={72}
-          height={72}
-        />
         <h2 id="howto-title" className="festive-title">
           How To Play
         </h2>
