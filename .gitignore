@@ -47,3 +47,8 @@ next-env.d.ts
 
 .vercel
 .env*
+!.env.example
+
+# user uploads (local fallback when BLOB_READ_WRITE_TOKEN is unset)
+/public/uploads/*
+!/public/uploads/.gitkeep

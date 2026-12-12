@@ -199,6 +199,7 @@ export default function AdminPage() {
     active: true,
   });
   const [adSaving, setAdSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   const locQuery = locationId ? `locationId=${encodeURIComponent(locationId)}` : "";
 
@@ -476,6 +477,30 @@ export default function AdminPage() {
       body: JSON.stringify({ ...prize, locationId }),
     });
     await loadPrizes();
+  }
+
+  async function uploadImage(file: File): Promise<string | null> {
+    setUploading(true);
+    setError(null);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const res = await fetch("/api/admin/upload", {
+        method: "POST",
+        body,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Upload failed");
+        return null;
+      }
+      return typeof data.url === "string" ? data.url : null;
+    } catch {
+      setError("Upload failed");
+      return null;
+    } finally {
+      setUploading(false);
+    }
   }
 
   async function saveAd(ad: Partial<AdRow> & { title: string; imageUrl: string; active: boolean }) {
@@ -1123,19 +1148,54 @@ export default function AdminPage() {
                   <td>—</td>
                 </tr>
                 <tr>
-                  <td>Logo URL</td>
+                  <td>Logo</td>
                   <td>
-                    <input
-                      type="text"
-                      style={{ minWidth: 220, width: "100%" }}
-                      value={campaignForm.logoUrl}
-                      onChange={(e) =>
-                        setCampaignForm((prev) => ({
-                          ...prev,
-                          logoUrl: e.target.value,
-                        }))
-                      }
-                    />
+                    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={campaignForm.logoUrl}
+                        alt="Logo preview"
+                        style={{
+                          width: 44,
+                          height: 44,
+                          objectFit: "contain",
+                          borderRadius: 8,
+                          background: "#0b1c3a",
+                        }}
+                      />
+                      <input
+                        type="text"
+                        style={{ minWidth: 180, flex: 1 }}
+                        value={campaignForm.logoUrl}
+                        onChange={(e) =>
+                          setCampaignForm((prev) => ({
+                            ...prev,
+                            logoUrl: e.target.value,
+                          }))
+                        }
+                      />
+                      <label className="btn-ghost" style={{ width: "auto", minHeight: 36, cursor: "pointer" }}>
+                        {uploading ? "Uploading..." : "Upload"}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          hidden
+                          disabled={uploading}
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = "";
+                            if (!file) return;
+                            const url = await uploadImage(file);
+                            if (url) {
+                              setCampaignForm((prev) => ({
+                                ...prev,
+                                logoUrl: url,
+                              }));
+                            }
+                          }}
+                        />
+                      </label>
+                    </div>
                   </td>
                   <td>—</td>
                 </tr>
@@ -1246,8 +1306,8 @@ export default function AdminPage() {
       {tab === "ads" && (
         <section className="admin-card">
           <p style={{ opacity: 0.75, fontSize: "0.9rem" }}>
-            Ads for this location appear after spins and under Offers. Use a
-            public image path like <code>/ads1.png</code> or a full URL.
+            Ads for this location appear after spins and under Offers. Upload an
+            image or paste a path/URL.
           </p>
           <div className="admin-toolbar" style={{ gap: "0.65rem", flexWrap: "wrap" }}>
             <input
@@ -1268,6 +1328,24 @@ export default function AdminPage() {
               }
               style={{ minWidth: 180 }}
             />
+            <label className="btn-ghost" style={{ width: "auto", minHeight: 36, cursor: "pointer" }}>
+              {uploading ? "Uploading..." : "Upload image"}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                hidden
+                disabled={uploading}
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!file) return;
+                  const url = await uploadImage(file);
+                  if (url) {
+                    setAdDraft((prev) => ({ ...prev, imageUrl: url }));
+                  }
+                }}
+              />
+            </label>
             <input
               type="url"
               placeholder="Link URL (optional)"
@@ -1357,16 +1435,37 @@ export default function AdminPage() {
                       />
                     </td>
                     <td>
-                      <input
-                        type="text"
-                        style={{ minWidth: 140 }}
-                        value={ad.imageUrl}
-                        onChange={(e) => {
-                          const next = [...adsList];
-                          next[idx] = { ...ad, imageUrl: e.target.value };
-                          setAdsList(next);
-                        }}
-                      />
+                      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        <input
+                          type="text"
+                          style={{ minWidth: 120 }}
+                          value={ad.imageUrl}
+                          onChange={(e) => {
+                            const next = [...adsList];
+                            next[idx] = { ...ad, imageUrl: e.target.value };
+                            setAdsList(next);
+                          }}
+                        />
+                        <label className="btn-ghost" style={{ width: "auto", minHeight: 36, cursor: "pointer" }}>
+                          Upload
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            hidden
+                            disabled={uploading}
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = "";
+                              if (!file) return;
+                              const url = await uploadImage(file);
+                              if (!url) return;
+                              const next = [...adsList];
+                              next[idx] = { ...ad, imageUrl: url };
+                              setAdsList(next);
+                            }}
+                          />
+                        </label>
+                      </div>
                     </td>
                     <td>
                       <input
