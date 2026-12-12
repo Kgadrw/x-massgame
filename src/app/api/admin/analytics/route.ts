@@ -21,8 +21,10 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const days = Math.min(30, Math.max(1, Number(searchParams.get("days") || 7)));
+  const locationId = searchParams.get("locationId") || undefined;
   const today = getKigaliDateString();
   const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const locFilter = locationId ? { locationId } : {};
 
   const [
     participants,
@@ -36,12 +38,12 @@ export async function GET(request: Request) {
     sessionsToday,
   ] = await Promise.all([
     prisma.participant.findMany({
-      where: { createdAt: { gte: since } },
+      where: { createdAt: { gte: since }, ...locFilter },
       select: { id: true, createdAt: true, marketingConsent: true },
       orderBy: { createdAt: "asc" },
     }),
     prisma.gamePlay.findMany({
-      where: { createdAt: { gte: since } },
+      where: { createdAt: { gte: since }, ...locFilter },
       select: {
         result: true,
         segmentKey: true,
@@ -52,7 +54,7 @@ export async function GET(request: Request) {
       orderBy: { createdAt: "asc" },
     }),
     prisma.winner.findMany({
-      where: { createdAt: { gte: since } },
+      where: { createdAt: { gte: since }, ...locFilter },
       select: {
         winningDate: true,
         claimStatus: true,
@@ -61,15 +63,16 @@ export async function GET(request: Request) {
       },
     }),
     prisma.analyticsEvent.findMany({
-      where: { createdAt: { gte: since } },
+      where: { createdAt: { gte: since }, ...locFilter },
       select: { name: true, sessionId: true, createdAt: true },
       orderBy: { createdAt: "asc" },
     }),
-    prisma.participant.count(),
-    prisma.gamePlay.count(),
-    prisma.winner.count(),
+    prisma.participant.count({ where: locFilter }),
+    prisma.gamePlay.count({ where: locFilter }),
+    prisma.winner.count({ where: locFilter }),
     prisma.analyticsEvent.count({
       where: {
+        ...locFilter,
         createdAt: {
           gte: new Date(`${today}T00:00:00+02:00`),
           lte: new Date(`${today}T23:59:59.999+02:00`),
@@ -78,6 +81,7 @@ export async function GET(request: Request) {
     }),
     prisma.analyticsEvent.findMany({
       where: {
+        ...locFilter,
         createdAt: {
           gte: new Date(`${today}T00:00:00+02:00`),
           lte: new Date(`${today}T23:59:59.999+02:00`),

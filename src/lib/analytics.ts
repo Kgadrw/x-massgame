@@ -2,6 +2,12 @@
 
 const SESSION_KEY = "hh_analytics_sid";
 
+let locationSlug: string | undefined;
+
+export function setAnalyticsLocation(slug: string) {
+  locationSlug = slug;
+}
+
 function sessionId() {
   try {
     let id = window.sessionStorage.getItem(SESSION_KEY);
@@ -25,6 +31,7 @@ export function track(
     name,
     path: window.location.pathname,
     sessionId: sessionId(),
+    locationSlug,
     meta: meta
       ? Object.fromEntries(
           Object.entries(meta).filter(([, v]) => v !== undefined),

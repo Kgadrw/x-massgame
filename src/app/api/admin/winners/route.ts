@@ -12,9 +12,11 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const date = searchParams.get("date");
   const status = searchParams.get("status");
+  const locationId = searchParams.get("locationId") || undefined;
 
   const winners = await prisma.winner.findMany({
     where: {
+      ...(locationId ? { locationId } : {}),
       ...(date ? { winningDate: date } : {}),
       ...(status ? { claimStatus: status } : {}),
     },

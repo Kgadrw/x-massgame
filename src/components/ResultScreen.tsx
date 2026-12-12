@@ -16,6 +16,7 @@ type Props = {
   prize: Prize | null;
   whatsappNumber: string;
   websiteUrl?: string;
+  logoUrl?: string;
   playsRemaining: number;
   onPlayAgain: () => void;
   onClose?: () => void;
@@ -38,6 +39,7 @@ export function ResultScreen({
   prize,
   whatsappNumber,
   websiteUrl = "https://homehelp.rw",
+  logoUrl = "/homehelp-xmas.png",
   playsRemaining,
   onPlayAgain,
   onClose,
@@ -112,7 +114,7 @@ export function ResultScreen({
 
         <header className="congrats-header">
           <img
-            src="/homehelp-xmas.png"
+            src={logoUrl}
             alt="HomeHelp"
             className="festive-logo"
             width={72}

@@ -19,8 +19,13 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const from = searchParams.get("from");
   const to = searchParams.get("to");
+  const locationId = searchParams.get("locationId") || undefined;
 
-  const where: { createdAt?: { gte?: Date; lte?: Date } } = {};
+  const where: {
+    locationId?: string;
+    createdAt?: { gte?: Date; lte?: Date };
+  } = {};
+  if (locationId) where.locationId = locationId;
   if (from || to) {
     where.createdAt = {};
     if (from) where.createdAt.gte = new Date(`${from}T00:00:00+02:00`);

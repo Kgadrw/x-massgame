@@ -5,8 +5,10 @@ import { normalizeRwandaPhone } from "@/lib/phone";
 import { createParticipantSession } from "@/lib/auth";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { getKigaliDateString } from "@/lib/kigali";
+import { getLocationBySlug } from "@/lib/location";
 
 const schema = z.object({
+  locationSlug: z.string().trim().min(1).max(64).default("homehelp"),
   fullName: z
     .string()
     .trim()
@@ -48,6 +50,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: message }, { status: 400 });
   }
 
+  const location = await getLocationBySlug(parsed.data.locationSlug);
+  if (!location || !location.active) {
+    return NextResponse.json(
+      { error: "This location is not available." },
+      { status: 404 },
+    );
+  }
+  if (!location.enabled) {
+    return NextResponse.json(
+      { error: "This campaign is paused right now." },
+      { status: 403 },
+    );
+  }
+
   const phone = normalizeRwandaPhone(parsed.data.phone);
   if (!phone) {
     return NextResponse.json(
@@ -65,11 +81,14 @@ export async function POST(request: Request) {
       : null;
 
   const date = getKigaliDateString();
+  const winnerQuota = location.dailyCoffeeCap + location.dailySnacksCap;
 
   try {
     const { participant, returning } = await withDb(async () => {
       const existing = await prisma.participant.findUnique({
-        where: { phone },
+        where: {
+          locationId_phone: { locationId: location.id, phone },
+        },
         select: {
           id: true,
           email: true,
@@ -93,6 +112,7 @@ export async function POST(request: Request) {
       const [created] = await Promise.all([
         prisma.participant.create({
           data: {
+            locationId: location.id,
             fullName: parsed.data.fullName,
             phone,
             email,
@@ -100,10 +120,13 @@ export async function POST(request: Request) {
           },
         }),
         prisma.dailyCampaign.upsert({
-          where: { date },
+          where: {
+            locationId_date: { locationId: location.id, date },
+          },
           create: {
+            locationId: location.id,
             date,
-            winnerQuota: 7,
+            winnerQuota,
             totalParticipants: 1,
           },
           update: { totalParticipants: { increment: 1 } },
@@ -113,12 +136,11 @@ export async function POST(request: Request) {
       return { participant: created, returning: false };
     });
 
-    await createParticipantSession(participant.id);
+    await createParticipantSession(participant.id, location.id);
 
     const firstName =
       participant.fullName.trim().split(/\s+/)[0] || "Friend";
 
-    // Avoid extra DB round-trips after save (Neon pool can drop mid-request)
     return NextResponse.json({
       ok: true,
       returning,
@@ -127,10 +149,11 @@ export async function POST(request: Request) {
         fullName: participant.fullName,
         firstName,
         phone: participant.phone,
+        locationId: location.id,
         playsToday: 0,
-        playsRemaining: 2,
-        maxPlaysPerDay: 2,
-        campaignEnabled: true,
+        playsRemaining: location.maxPlaysPerDay,
+        maxPlaysPerDay: location.maxPlaysPerDay,
+        campaignEnabled: location.enabled,
         wonToday: null,
       },
     });

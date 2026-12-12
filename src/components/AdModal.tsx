@@ -4,9 +4,12 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { track } from "@/lib/analytics";
 
-type Ad = {
+export type AdCreative = {
   src: string;
   alt: string;
+  linkUrl?: string | null;
+  ctaLabel?: string;
+  title?: string;
 };
 
 type Props = {
@@ -14,12 +17,13 @@ type Props = {
   onClose: () => void;
   websiteUrl?: string;
   whatsappNumber?: string;
-  ad?: Ad;
+  ad?: AdCreative | null;
 };
 
-const DEFAULT_AD: Ad = {
+const DEFAULT_AD: AdCreative = {
   src: "/ads1.png",
   alt: "HomeHelp — Need a nanny, cleaner, babysitter or chef? Reach out now.",
+  ctaLabel: "Reach out",
 };
 
 export function AdModal({
@@ -27,10 +31,12 @@ export function AdModal({
   onClose,
   websiteUrl = "https://homehelp.rw",
   whatsappNumber = "+250790533144",
-  ad = DEFAULT_AD,
+  ad,
 }: Props) {
+  const creative = ad ?? DEFAULT_AD;
   const wa = whatsappNumber.replace(/\D/g, "");
   const href =
+    creative.linkUrl ||
     websiteUrl ||
     `https://wa.me/${wa}?text=${encodeURIComponent(
       "Hi HomeHelp, I'd like to learn more about your services.",
@@ -70,9 +76,21 @@ export function AdModal({
           aria-labelledby="ad-title"
         >
           <span id="ad-title" className="sr-only">
-            HomeHelp offer
+            {creative.title || "Offer"}
           </span>
-          <img src={ad.src} alt={ad.alt} width={720} height={1280} />
+          <img
+            src={creative.src}
+            alt={creative.alt}
+            width={720}
+            height={1280}
+            loading="eager"
+            decoding="async"
+            onError={(e) => {
+              const el = e.currentTarget;
+              el.style.minHeight = "180px";
+              el.alt = `Could not load image: ${creative.src}`;
+            }}
+          />
         </a>
         <div className="ad-actions-row">
           <a
@@ -87,7 +105,7 @@ export function AdModal({
               onClose();
             }}
           >
-            Reach out
+            {creative.ctaLabel || "Reach out"}
           </a>
           <button
             type="button"

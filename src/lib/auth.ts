@@ -21,8 +21,15 @@ function adminSecret() {
   return new TextEncoder().encode(secret);
 }
 
-export async function createParticipantSession(participantId: string) {
-  const token = await new SignJWT({ sub: participantId, typ: "player" })
+export async function createParticipantSession(
+  participantId: string,
+  locationId: string,
+) {
+  const token = await new SignJWT({
+    sub: participantId,
+    loc: locationId,
+    typ: "player",
+  })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("7d")
@@ -38,7 +45,10 @@ export async function createParticipantSession(participantId: string) {
   });
 }
 
-export async function getParticipantId(): Promise<string | null> {
+export async function getParticipantSession(): Promise<{
+  participantId: string;
+  locationId: string | null;
+} | null> {
   const jar = await cookies();
   const token = jar.get(PARTICIPANT_COOKIE)?.value;
   if (!token) return null;
@@ -46,10 +56,18 @@ export async function getParticipantId(): Promise<string | null> {
   try {
     const { payload } = await jwtVerify(token, participantSecret());
     if (payload.typ !== "player" || typeof payload.sub !== "string") return null;
-    return payload.sub;
+    return {
+      participantId: payload.sub,
+      locationId: typeof payload.loc === "string" ? payload.loc : null,
+    };
   } catch {
     return null;
   }
+}
+
+export async function getParticipantId(): Promise<string | null> {
+  const session = await getParticipantSession();
+  return session?.participantId ?? null;
 }
 
 export async function createAdminSession(adminId: string, role: string) {

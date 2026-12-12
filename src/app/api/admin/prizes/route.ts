@@ -1,20 +1,34 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAdminSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { invalidateGameCaches } from "@/lib/game";
+import { ensureDefaultLocation } from "@/lib/location";
 
-export async function GET() {
+async function resolveLocationId(request: NextRequest, bodyId?: string) {
+  const fromQuery = request.nextUrl.searchParams.get("locationId");
+  const id = bodyId || fromQuery;
+  if (id) return id;
+  const def = await ensureDefaultLocation();
+  return def.id;
+}
+
+export async function GET(request: NextRequest) {
   const admin = await getAdminSession();
   if (!admin) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const prizes = await prisma.prize.findMany({ orderBy: { sortOrder: "asc" } });
-  return NextResponse.json({ prizes });
+  const locationId = await resolveLocationId(request);
+  const prizes = await prisma.prize.findMany({
+    where: { locationId },
+    orderBy: { sortOrder: "asc" },
+  });
+  return NextResponse.json({ prizes, locationId });
 }
 
 const upsertSchema = z.object({
+  locationId: z.string().optional(),
   id: z.string().optional(),
   name: z.string().min(1),
   description: z.string().min(1),
@@ -29,7 +43,7 @@ const upsertSchema = z.object({
   sortOrder: z.number().int(),
 });
 
-export async function PUT(request: Request) {
+export async function PUT(request: NextRequest) {
   const admin = await getAdminSession();
   if (!admin) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -42,8 +56,13 @@ export async function PUT(request: Request) {
   }
 
   const data = parsed.data;
+  const locationId = await resolveLocationId(request, data.locationId);
 
   if (data.id) {
+    const existing = await prisma.prize.findUnique({ where: { id: data.id } });
+    if (!existing || existing.locationId !== locationId) {
+      return NextResponse.json({ error: "Prize not found" }, { status: 404 });
+    }
     const prize = await prisma.prize.update({
       where: { id: data.id },
       data: {
@@ -59,12 +78,13 @@ export async function PUT(request: Request) {
         sortOrder: data.sortOrder,
       },
     });
-    invalidateGameCaches();
+    invalidateGameCaches(locationId);
     return NextResponse.json({ ok: true, prize });
   }
 
   const prize = await prisma.prize.create({
     data: {
+      locationId,
       name: data.name,
       description: data.description,
       type: data.type,
@@ -78,7 +98,7 @@ export async function PUT(request: Request) {
       sortOrder: data.sortOrder,
     },
   });
-  invalidateGameCaches();
+  invalidateGameCaches(locationId);
 
   return NextResponse.json({ ok: true, prize });
 }

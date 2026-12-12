@@ -2,6 +2,8 @@ import { randomInt, randomBytes } from "crypto";
 import { prisma } from "./db";
 import { cacheDelete, cacheGet, cacheSet } from "./cache";
 import { getKigaliDateString, getKigaliDayProgress } from "./kigali";
+import type { LocationPublic } from "./location";
+import { getLocationById } from "./location";
 
 export type SpinOutcome = {
   won: boolean;
@@ -17,15 +19,8 @@ export type SpinOutcome = {
   firstName: string;
 };
 
-const CONFIG_CACHE_KEY = "campaign-config";
-const SEGMENTS_CACHE_KEY = "wheel-segments";
 const CONFIG_TTL_MS = 60_000;
 const SEGMENTS_TTL_MS = 30_000;
-
-/** Daily prize caps (Africa/Kigali day) */
-export const DAILY_COFFEE_CAP = 4;
-export const DAILY_SNACKS_CAP = 3;
-export const DAILY_WINNER_QUOTA = DAILY_COFFEE_CAP + DAILY_SNACKS_CAP;
 
 type PrizeFamily = "coffee" | "snacks";
 
@@ -41,22 +36,27 @@ function prizeFamily(segmentKey: string, name?: string): PrizeFamily | null {
   return null;
 }
 
-function dailyCapFor(family: PrizeFamily) {
-  return family === "coffee" ? DAILY_COFFEE_CAP : DAILY_SNACKS_CAP;
+function segmentsCacheKey(locationId: string) {
+  return `wheel-segments:${locationId}`;
 }
 
-export function invalidateGameCaches() {
-  cacheDelete(CONFIG_CACHE_KEY);
-  cacheDelete(SEGMENTS_CACHE_KEY);
+export function invalidateGameCaches(locationId?: string) {
+  if (locationId) cacheDelete(segmentsCacheKey(locationId));
 }
 
-async function ensureDailyCampaign(date: string) {
-  const existing = await prisma.dailyCampaign.findUnique({ where: { date } });
+async function ensureDailyCampaign(
+  locationId: string,
+  date: string,
+  winnerQuota: number,
+) {
+  const existing = await prisma.dailyCampaign.findUnique({
+    where: { locationId_date: { locationId, date } },
+  });
   if (existing) {
-    if (existing.winnerQuota !== DAILY_WINNER_QUOTA) {
+    if (existing.winnerQuota !== winnerQuota) {
       return prisma.dailyCampaign.update({
-        where: { date },
-        data: { winnerQuota: DAILY_WINNER_QUOTA },
+        where: { locationId_date: { locationId, date } },
+        data: { winnerQuota },
       });
     }
     return existing;
@@ -64,52 +64,59 @@ async function ensureDailyCampaign(date: string) {
 
   try {
     return await prisma.dailyCampaign.create({
-      data: { date, winnerQuota: DAILY_WINNER_QUOTA },
+      data: { locationId, date, winnerQuota },
     });
   } catch {
-    const again = await prisma.dailyCampaign.findUnique({ where: { date } });
+    const again = await prisma.dailyCampaign.findUnique({
+      where: { locationId_date: { locationId, date } },
+    });
     if (!again) throw new Error("Failed to initialize daily campaign");
     return again;
   }
 }
 
+/** @deprecated Prefer location settings. Kept for admin/bootstrap fallback. */
 export async function ensureCampaignConfig() {
-  const cached = cacheGet<Awaited<ReturnType<typeof loadCampaignConfig>>>(
-    CONFIG_CACHE_KEY,
-  );
+  const cached = cacheGet<{
+    id: string;
+    enabled: boolean;
+    maxPlaysPerDay: number;
+    whatsappNumber: string;
+    websiteUrl: string;
+    instagramUrl: string;
+  }>("campaign-config");
   if (cached) return cached;
-  const config = await loadCampaignConfig();
-  cacheSet(CONFIG_CACHE_KEY, config, CONFIG_TTL_MS);
-  return config;
-}
-
-async function loadCampaignConfig() {
   const existing = await prisma.campaignConfig.findUnique({
     where: { id: "default" },
   });
-  if (existing) return existing;
+  if (existing) {
+    cacheSet("campaign-config", existing, CONFIG_TTL_MS);
+    return existing;
+  }
   const created = await prisma.campaignConfig.create({
     data: { id: "default" },
   });
+  cacheSet("campaign-config", created, CONFIG_TTL_MS);
   return created;
 }
 
-export async function getWheelSegments(options?: { fresh?: boolean }) {
+export async function getWheelSegments(
+  locationId: string,
+  options?: { fresh?: boolean },
+) {
+  const key = segmentsCacheKey(locationId);
   if (!options?.fresh) {
-    const cached = cacheGet<
-      Awaited<ReturnType<typeof loadWheelSegments>>
-    >(SEGMENTS_CACHE_KEY);
+    const cached = cacheGet<Awaited<ReturnType<typeof loadWheelSegments>>>(key);
     if (cached) return cached;
   }
-
-  const segments = await loadWheelSegments();
-  cacheSet(SEGMENTS_CACHE_KEY, segments, SEGMENTS_TTL_MS);
+  const segments = await loadWheelSegments(locationId);
+  cacheSet(key, segments, SEGMENTS_TTL_MS);
   return segments;
 }
 
-async function loadWheelSegments() {
+async function loadWheelSegments(locationId: string) {
   return prisma.prize.findMany({
-    where: { active: true },
+    where: { locationId, active: true },
     orderBy: { sortOrder: "asc" },
     select: {
       id: true,
@@ -130,10 +137,6 @@ export async function getPlaysToday(participantId: string, date: string) {
   });
 }
 
-/**
- * Place winners mainly during daytime (08:00–18:00 Africa/Kigali).
- * Keeps pace with the daily quota so someone wins during event hours.
- */
 function shouldAwardWin(
   remainingQuota: number,
   winnerQuota: number,
@@ -142,11 +145,9 @@ function shouldAwardWin(
 ): boolean {
   if (remainingQuota <= 0) return false;
 
-  // Daytime event window in Kigali
-  const dayStart = 8 / 24; // 08:00
-  const dayEnd = 18 / 24; // 18:00
+  const dayStart = 8 / 24;
+  const dayEnd = 18 / 24;
 
-  // Before doors open: light chance so early guests can still win
   if (dayProgress < dayStart) {
     return secureUnit() < Math.min(0.18, 0.06 + remainingQuota * 0.025);
   }
@@ -156,25 +157,21 @@ function shouldAwardWin(
     Math.max(0, (dayProgress - dayStart) / (dayEnd - dayStart)),
   );
 
-  // Expected winners by now — spread quota across daytime
   const targetWinners = winnerQuota * daytimeProgress;
   const behindPace = totalWinners + 0.35 < targetWinners;
 
-  // During daytime: solid base chance + catch-up when behind
   if (dayProgress <= dayEnd) {
-    let p = 0.14 + remainingQuota * 0.04; // ~22–30% typical
+    let p = 0.14 + remainingQuota * 0.04;
 
     if (behindPace) {
       const deficit = targetWinners - totalWinners;
       p = Math.min(0.7, 0.3 + deficit * 0.22);
     }
 
-    // Last stretch of daytime: place leftover quota aggressively
     if (daytimeProgress >= 0.8 && remainingQuota > 0) {
       p = Math.max(p, Math.min(0.8, 0.45 + remainingQuota * 0.1));
     }
 
-    // Guarantee pressure if nobody has won yet after midday
     if (totalWinners === 0 && daytimeProgress >= 0.45) {
       p = Math.max(p, 0.55);
     }
@@ -182,13 +179,10 @@ function shouldAwardWin(
     return secureUnit() < p;
   }
 
-  // After daytime: finish remaining quota so the day isn't empty
   return secureUnit() < Math.min(0.75, 0.4 + remainingQuota * 0.12);
 }
 
-function pickLoseSegment<T extends { isWinning: boolean }>(
-  segments: T[],
-): T {
+function pickLoseSegment<T extends { isWinning: boolean }>(segments: T[]): T {
   const losers = segments.filter((s) => !s.isWinning);
   if (losers.length === 0) {
     return segments[segments.length - 1]!;
@@ -196,34 +190,44 @@ function pickLoseSegment<T extends { isWinning: boolean }>(
   return losers[randomInt(0, losers.length)]!;
 }
 
-export async function executeSpin(participantId: string): Promise<SpinOutcome> {
+export async function executeSpin(
+  participantId: string,
+  locationId: string,
+): Promise<SpinOutcome> {
   const date = getKigaliDateString();
 
-  const [config, livePrizes, participant] = await Promise.all([
-    ensureCampaignConfig(),
-    getWheelSegments({ fresh: true }),
+  const [location, livePrizes, participant] = await Promise.all([
+    getLocationById(locationId),
+    getWheelSegments(locationId, { fresh: true }),
     prisma.participant.findUnique({ where: { id: participantId } }),
   ]);
 
-  if (!config.enabled) {
+  if (!location || !location.active) {
+    throw new GameError("This location is not available.", 404);
+  }
+  if (!location.enabled) {
     throw new GameError("Campaign is currently paused. Please try again later.", 403);
   }
   if (livePrizes.length === 0) {
     throw new GameError("No prizes are configured.", 500);
   }
-  if (!participant) {
+  if (!participant || participant.locationId !== locationId) {
     throw new GameError("Participant not found. Please register again.", 401);
   }
 
+  const coffeeCap = location.dailyCoffeeCap;
+  const snacksCap = location.dailySnacksCap;
+  const winnerQuota = coffeeCap + snacksCap;
+  const maxPlays = location.maxPlaysPerDay;
   const firstName = participant.fullName.trim().split(/\s+/)[0] || "Friend";
 
-  // Sequential queries — Neon pooler (PgBouncer) cannot run interactive txs.
-  // Stock uses conditional updateMany for atomic decrement.
   const [playsToday, dailyRaw, alreadyWonToday] = await Promise.all([
     prisma.gamePlay.count({
       where: { participantId, playDate: date },
     }),
-    prisma.dailyCampaign.findUnique({ where: { date } }),
+    prisma.dailyCampaign.findUnique({
+      where: { locationId_date: { locationId, date } },
+    }),
     prisma.winner.findUnique({
       where: {
         participantId_winningDate: { participantId, winningDate: date },
@@ -231,9 +235,9 @@ export async function executeSpin(participantId: string): Promise<SpinOutcome> {
     }),
   ]);
 
-  if (playsToday >= config.maxPlaysPerDay) {
+  if (playsToday >= maxPlays) {
     throw new GameError(
-      `You have used both of today's spins. Come back tomorrow for another chance!`,
+      `You have used today's spins. Come back tomorrow for another chance!`,
       429,
     );
   }
@@ -241,17 +245,17 @@ export async function executeSpin(participantId: string): Promise<SpinOutcome> {
   let daily = dailyRaw;
   if (!daily) {
     daily = await prisma.dailyCampaign.create({
-      data: { date, winnerQuota: DAILY_WINNER_QUOTA },
+      data: { locationId, date, winnerQuota },
     });
-  } else if (daily.winnerQuota !== DAILY_WINNER_QUOTA) {
+  } else if (daily.winnerQuota !== winnerQuota) {
     daily = await prisma.dailyCampaign.update({
-      where: { date },
-      data: { winnerQuota: DAILY_WINNER_QUOTA },
+      where: { locationId_date: { locationId, date } },
+      data: { winnerQuota },
     });
   }
 
-  const coffeeLeft = Math.max(0, DAILY_COFFEE_CAP - daily.coffeeWins);
-  const snacksLeft = Math.max(0, DAILY_SNACKS_CAP - daily.snacksWins);
+  const coffeeLeft = Math.max(0, coffeeCap - daily.coffeeWins);
+  const snacksLeft = Math.max(0, snacksCap - daily.snacksWins);
   const remainingQuota = coffeeLeft + snacksLeft;
   const dayProgress = getKigaliDayProgress();
 
@@ -270,12 +274,7 @@ export async function executeSpin(participantId: string): Promise<SpinOutcome> {
 
   if (
     canWin &&
-    shouldAwardWin(
-      remainingQuota,
-      DAILY_WINNER_QUOTA,
-      daily.totalWinners,
-      dayProgress,
-    )
+    shouldAwardWin(remainingQuota, winnerQuota, daily.totalWinners, dayProgress)
   ) {
     prizeSeg = eligible[randomInt(0, eligible.length)]!;
     won = true;
@@ -287,6 +286,7 @@ export async function executeSpin(participantId: string): Promise<SpinOutcome> {
     await Promise.all([
       prisma.gamePlay.create({
         data: {
+          locationId,
           participantId,
           playDate: date,
           result: "lose",
@@ -295,7 +295,7 @@ export async function executeSpin(participantId: string): Promise<SpinOutcome> {
         },
       }),
       prisma.dailyCampaign.update({
-        where: { date },
+        where: { locationId_date: { locationId, date } },
         data: { totalSpins: { increment: 1 } },
       }),
     ]);
@@ -309,7 +309,7 @@ export async function executeSpin(participantId: string): Promise<SpinOutcome> {
       segmentKey: loseSeg.segmentKey,
       segmentIndex: Math.max(0, segmentIndex),
       prize: null,
-      playsRemaining: config.maxPlaysPerDay - playsToday - 1,
+      playsRemaining: maxPlays - playsToday - 1,
       firstName,
     };
   }
@@ -327,13 +327,12 @@ export async function executeSpin(participantId: string): Promise<SpinOutcome> {
     where: { id: prizeSeg.id, remaining: { gt: 0 }, active: true },
     data: { remaining: { decrement: 1 } },
   });
-  cacheDelete(SEGMENTS_CACHE_KEY);
+  cacheDelete(segmentsCacheKey(locationId));
 
   if (stockUpdate.count === 0) {
     return recordLose(pickLoseSegment(livePrizes));
   }
 
-  // Atomic per-prize daily cap (coffee 4 / snacks 3)
   const quotaClaim =
     family === "coffee"
       ? await prisma.$executeRaw`
@@ -341,16 +340,18 @@ export async function executeSpin(participantId: string): Promise<SpinOutcome> {
           SET "coffeeWins" = "coffeeWins" + 1,
               "totalWinners" = "totalWinners" + 1,
               "totalSpins" = "totalSpins" + 1
-          WHERE date = ${date}
-            AND "coffeeWins" < ${DAILY_COFFEE_CAP}
+          WHERE "locationId" = ${locationId}
+            AND date = ${date}
+            AND "coffeeWins" < ${coffeeCap}
         `
       : await prisma.$executeRaw`
           UPDATE "DailyCampaign"
           SET "snacksWins" = "snacksWins" + 1,
               "totalWinners" = "totalWinners" + 1,
               "totalSpins" = "totalSpins" + 1
-          WHERE date = ${date}
-            AND "snacksWins" < ${DAILY_SNACKS_CAP}
+          WHERE "locationId" = ${locationId}
+            AND date = ${date}
+            AND "snacksWins" < ${snacksCap}
         `;
 
   if (Number(quotaClaim) === 0) {
@@ -364,6 +365,7 @@ export async function executeSpin(participantId: string): Promise<SpinOutcome> {
   try {
     await prisma.winner.create({
       data: {
+        locationId,
         participantId,
         prizeId: prizeSeg.id,
         winningDate: date,
@@ -371,14 +373,13 @@ export async function executeSpin(participantId: string): Promise<SpinOutcome> {
       },
     });
   } catch {
-    // Unique constraint — already won today / race: roll back quota + stock
     await Promise.all([
       prisma.prize.update({
         where: { id: prizeSeg.id },
         data: { remaining: { increment: 1 } },
       }),
       prisma.dailyCampaign.update({
-        where: { date },
+        where: { locationId_date: { locationId, date } },
         data: {
           totalWinners: { decrement: 1 },
           totalSpins: { decrement: 1 },
@@ -393,6 +394,7 @@ export async function executeSpin(participantId: string): Promise<SpinOutcome> {
 
   await prisma.gamePlay.create({
     data: {
+      locationId,
       participantId,
       playDate: date,
       result: "win",
@@ -415,17 +417,29 @@ export async function executeSpin(participantId: string): Promise<SpinOutcome> {
       description: prizeSeg.description,
       claimInstructions: prizeSeg.claimInstructions,
     },
-    playsRemaining: config.maxPlaysPerDay - playsToday - 1,
+    playsRemaining: maxPlays - playsToday - 1,
     firstName,
   };
 }
 
-export async function getParticipantStatus(participantId: string) {
+export async function getParticipantStatus(
+  participantId: string,
+  location?: LocationPublic,
+) {
   const date = getKigaliDateString();
 
-  const [config, participant, playsToday, wonToday] = await Promise.all([
-    ensureCampaignConfig(),
-    prisma.participant.findUnique({ where: { id: participantId } }),
+  const participant = await prisma.participant.findUnique({
+    where: { id: participantId },
+  });
+  if (!participant) return null;
+
+  const loc =
+    location && location.id === participant.locationId
+      ? location
+      : await getLocationById(participant.locationId);
+  if (!loc) return null;
+
+  const [playsToday, wonToday] = await Promise.all([
     prisma.gamePlay.count({
       where: { participantId, playDate: date },
     }),
@@ -437,29 +451,31 @@ export async function getParticipantStatus(participantId: string) {
     }),
   ]);
 
-  // Ensure daily row exists without blocking the status response path hard
-  void ensureDailyCampaign(date).catch(() => undefined);
-
-  if (!participant) return null;
+  void ensureDailyCampaign(
+    loc.id,
+    date,
+    loc.dailyCoffeeCap + loc.dailySnacksCap,
+  ).catch(() => undefined);
 
   return {
     id: participant.id,
     fullName: participant.fullName,
     firstName: participant.fullName.trim().split(/\s+/)[0] || "Friend",
     phone: participant.phone,
+    locationId: participant.locationId,
     playsToday,
-    playsRemaining: Math.max(0, config.maxPlaysPerDay - playsToday),
-    maxPlaysPerDay: config.maxPlaysPerDay,
-    campaignEnabled: config.enabled,
+    playsRemaining: Math.max(0, loc.maxPlaysPerDay - playsToday),
+    maxPlaysPerDay: loc.maxPlaysPerDay,
+    campaignEnabled: loc.enabled,
     wonToday: wonToday
       ? {
           prizeName: wonToday.prize.name,
           claimStatus: wonToday.claimStatus,
         }
       : null,
-    whatsappNumber: config.whatsappNumber,
-    websiteUrl: config.websiteUrl,
-    instagramUrl: config.instagramUrl,
+    whatsappNumber: loc.whatsappNumber,
+    websiteUrl: loc.websiteUrl,
+    instagramUrl: loc.instagramUrl,
   };
 }
 

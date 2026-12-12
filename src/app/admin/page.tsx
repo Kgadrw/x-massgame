@@ -10,7 +10,41 @@ type Tab =
   | "participants"
   | "winners"
   | "prizes"
-  | "campaign";
+  | "campaign"
+  | "ads"
+  | "locations";
+
+type AdRow = {
+  id: string;
+  title: string;
+  imageUrl: string;
+  linkUrl: string | null;
+  altText: string | null;
+  ctaLabel: string;
+  active: boolean;
+  sortOrder: number;
+};
+
+type LocationRow = {
+  id: string;
+  slug: string;
+  name: string;
+  active: boolean;
+  enabled: boolean;
+  maxPlaysPerDay: number;
+  dailyCoffeeCap: number;
+  dailySnacksCap: number;
+  whatsappNumber: string;
+  websiteUrl: string;
+  instagramUrl: string;
+  logoUrl: string;
+  headline: string;
+  subheadline: string;
+  primaryColor: string;
+  accentColor: string;
+  backgroundColor: string;
+  surfaceColor: string;
+};
 
 type Analytics = {
   rangeDays: number;
@@ -134,18 +168,60 @@ export default function AdminPage() {
   const [enabled, setEnabled] = useState(true);
   const [campaignForm, setCampaignForm] = useState({
     maxPlaysPerDay: 2,
+    dailyCoffeeCap: 4,
+    dailySnacksCap: 3,
     whatsappNumber: "+250790533144",
     websiteUrl: "https://homehelp.rw",
     instagramUrl: "https://www.instagram.com/homehelp.rw",
+    logoUrl: "/homehelp-xmas.png",
+    headline: "Spin The Wheel",
+    subheadline: "Win free coffee or snacks from HomeHelp.",
+    primaryColor: "#1f6b45",
+    accentColor: "#c41e3a",
+    backgroundColor: "#0b1c3a",
+    surfaceColor: "#102448",
   });
   const [campaignSaving, setCampaignSaving] = useState(false);
   const [campaignSaved, setCampaignSaved] = useState(false);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [analyticsDays, setAnalyticsDays] = useState(7);
+  const [locations, setLocations] = useState<LocationRow[]>([]);
+  const [locationId, setLocationId] = useState("");
+  const [newLocationName, setNewLocationName] = useState("");
+  const [creatingLocation, setCreatingLocation] = useState(false);
+  const [adsList, setAdsList] = useState<AdRow[]>([]);
+  const [adDraft, setAdDraft] = useState({
+    title: "HomeHelp offer",
+    imageUrl: "/ads1.png",
+    linkUrl: "",
+    altText: "",
+    ctaLabel: "Reach out",
+    active: true,
+  });
+  const [adSaving, setAdSaving] = useState(false);
+
+  const locQuery = locationId ? `locationId=${encodeURIComponent(locationId)}` : "";
+
+  const loadLocations = useCallback(async () => {
+    const res = await fetch("/api/admin/locations");
+    if (res.status === 401) {
+      router.push("/admin/login");
+      return;
+    }
+    const data = await res.json();
+    const rows: LocationRow[] = data.locations || [];
+    setLocations(rows);
+    setLocationId((prev) => {
+      if (prev && rows.some((l) => l.id === prev)) return prev;
+      return rows.find((l) => l.slug === "homehelp")?.id || rows[0]?.id || "";
+    });
+  }, [router]);
 
   const loadStats = useCallback(async () => {
-    const qs = date ? `?date=${date}` : "";
-    const res = await fetch(`/api/admin/stats${qs}`);
+    if (!locationId) return;
+    const params = new URLSearchParams({ locationId });
+    if (date) params.set("date", date);
+    const res = await fetch(`/api/admin/stats?${params}`);
     if (res.status === 401) {
       router.push("/admin/login");
       return;
@@ -154,10 +230,11 @@ export default function AdminPage() {
     setStats(data);
     setEnabled(data.campaignEnabled);
     if (!date) setDate(data.date);
-  }, [date, router]);
+  }, [date, locationId, router]);
 
   const loadParticipants = useCallback(async () => {
-    const params = new URLSearchParams();
+    if (!locationId) return;
+    const params = new URLSearchParams({ locationId });
     if (query) params.set("q", query);
     const res = await fetch(`/api/admin/participants?${params}`);
     if (res.status === 401) {
@@ -166,10 +243,11 @@ export default function AdminPage() {
     }
     const data = await res.json();
     setParticipants(data.participants || []);
-  }, [query, router]);
+  }, [query, locationId, router]);
 
   const loadWinners = useCallback(async () => {
-    const params = new URLSearchParams();
+    if (!locationId) return;
+    const params = new URLSearchParams({ locationId });
     if (date) params.set("date", date);
     const res = await fetch(`/api/admin/winners?${params}`);
     if (res.status === 401) {
@@ -178,20 +256,22 @@ export default function AdminPage() {
     }
     const data = await res.json();
     setWinners(data.winners || []);
-  }, [date, router]);
+  }, [date, locationId, router]);
 
   const loadPrizes = useCallback(async () => {
-    const res = await fetch("/api/admin/prizes");
+    if (!locationId) return;
+    const res = await fetch(`/api/admin/prizes?${locQuery}`);
     if (res.status === 401) {
       router.push("/admin/login");
       return;
     }
     const data = await res.json();
     setPrizes(data.prizes || []);
-  }, [router]);
+  }, [locationId, locQuery, router]);
 
   const loadCampaign = useCallback(async () => {
-    const res = await fetch("/api/admin/campaign");
+    if (!locationId) return;
+    const res = await fetch(`/api/admin/campaign?${locQuery}`);
     if (res.status === 401) {
       router.push("/admin/login");
       return;
@@ -202,40 +282,75 @@ export default function AdminPage() {
     setEnabled(Boolean(config.enabled));
     setCampaignForm({
       maxPlaysPerDay: config.maxPlaysPerDay ?? 2,
+      dailyCoffeeCap: config.dailyCoffeeCap ?? 4,
+      dailySnacksCap: config.dailySnacksCap ?? 3,
       whatsappNumber: config.whatsappNumber ?? "+250790533144",
       websiteUrl: config.websiteUrl ?? "https://homehelp.rw",
       instagramUrl:
         config.instagramUrl ?? "https://www.instagram.com/homehelp.rw",
+      logoUrl: config.logoUrl ?? "/homehelp-xmas.png",
+      headline: config.headline ?? "Spin The Wheel",
+      subheadline:
+        config.subheadline ?? "Win free coffee or snacks from HomeHelp.",
+      primaryColor: config.primaryColor ?? "#1f6b45",
+      accentColor: config.accentColor ?? "#c41e3a",
+      backgroundColor: config.backgroundColor ?? "#0b1c3a",
+      surfaceColor: config.surfaceColor ?? "#102448",
     });
-  }, [router]);
+  }, [locationId, locQuery, router]);
 
   const loadAnalytics = useCallback(async () => {
-    const res = await fetch(`/api/admin/analytics?days=${analyticsDays}`);
+    if (!locationId) return;
+    const res = await fetch(
+      `/api/admin/analytics?days=${analyticsDays}&${locQuery}`,
+    );
     if (res.status === 401) {
       router.push("/admin/login");
       return;
     }
     const data = await res.json();
     setAnalytics(data);
-  }, [analyticsDays, router]);
+  }, [analyticsDays, locationId, locQuery, router]);
+
+  const loadAds = useCallback(async () => {
+    if (!locationId) return;
+    const res = await fetch(`/api/admin/ads?${locQuery}`);
+    if (res.status === 401) {
+      router.push("/admin/login");
+      return;
+    }
+    const data = await res.json();
+    setAdsList(data.ads || []);
+  }, [locationId, locQuery, router]);
 
   useEffect(() => {
+    loadLocations().catch(() => setError("Failed to load locations"));
+  }, [loadLocations]);
+
+  useEffect(() => {
+    if (!locationId) return;
     loadStats().catch(() => setError("Failed to load stats"));
-  }, [loadStats]);
+  }, [loadStats, locationId]);
 
   useEffect(() => {
+    if (!locationId) return;
     if (tab === "participants") loadParticipants().catch(() => undefined);
     if (tab === "winners") loadWinners().catch(() => undefined);
     if (tab === "prizes") loadPrizes().catch(() => undefined);
     if (tab === "campaign") loadCampaign().catch(() => undefined);
+    if (tab === "ads") loadAds().catch(() => undefined);
     if (tab === "insights") loadAnalytics().catch(() => undefined);
+    if (tab === "locations") loadLocations().catch(() => undefined);
   }, [
     tab,
+    locationId,
     loadParticipants,
     loadWinners,
     loadPrizes,
     loadCampaign,
+    loadAds,
     loadAnalytics,
+    loadLocations,
   ]);
 
   async function logout() {
@@ -248,7 +363,7 @@ export default function AdminPage() {
     const res = await fetch("/api/admin/campaign", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled: next }),
+      body: JSON.stringify({ locationId, enabled: next }),
     });
     if (res.ok) {
       setEnabled(next);
@@ -264,7 +379,7 @@ export default function AdminPage() {
       const res = await fetch("/api/admin/campaign", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(campaignForm),
+        body: JSON.stringify({ locationId, ...campaignForm }),
       });
       if (!res.ok) {
         setError("Could not save campaign settings");
@@ -272,11 +387,39 @@ export default function AdminPage() {
       }
       setCampaignSaved(true);
       window.setTimeout(() => setCampaignSaved(false), 1800);
-      await loadStats();
+      await Promise.all([loadStats(), loadLocations()]);
     } catch {
       setError("Could not save campaign settings");
     } finally {
       setCampaignSaving(false);
+    }
+  }
+
+  async function createLocation() {
+    if (!newLocationName.trim()) return;
+    setCreatingLocation(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/locations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: newLocationName.trim(),
+          copyPrizesFrom: locationId || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not create location");
+        return;
+      }
+      setNewLocationName("");
+      await loadLocations();
+      if (data.location?.id) setLocationId(data.location.id);
+    } catch {
+      setError("Could not create location");
+    } finally {
+      setCreatingLocation(false);
     }
   }
 
@@ -330,10 +473,63 @@ export default function AdminPage() {
     await fetch("/api/admin/prizes", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(prize),
+      body: JSON.stringify({ ...prize, locationId }),
     });
     await loadPrizes();
   }
+
+  async function saveAd(ad: Partial<AdRow> & { title: string; imageUrl: string; active: boolean }) {
+    setAdSaving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/ads", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          locationId,
+          id: ad.id,
+          title: ad.title,
+          imageUrl: ad.imageUrl,
+          linkUrl: ad.linkUrl || null,
+          altText: ad.altText || null,
+          ctaLabel: ad.ctaLabel || "Reach out",
+          active: ad.active,
+          sortOrder: ad.sortOrder,
+        }),
+      });
+      if (!res.ok) {
+        setError("Could not save ad");
+        return;
+      }
+      setAdDraft({
+        title: "HomeHelp offer",
+        imageUrl: "/ads1.png",
+        linkUrl: "",
+        altText: "",
+        ctaLabel: "Reach out",
+        active: true,
+      });
+      await loadAds();
+    } catch {
+      setError("Could not save ad");
+    } finally {
+      setAdSaving(false);
+    }
+  }
+
+  async function deleteAd(id: string, title: string) {
+    if (!window.confirm(`Delete ad “${title}”?`)) return;
+    const res = await fetch(`/api/admin/ads?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) {
+      setError("Could not delete ad");
+      return;
+    }
+    await loadAds();
+  }
+
+  const selectedLocation = locations.find((l) => l.id === locationId);
 
   return (
     <div className="admin-shell">
@@ -349,9 +545,37 @@ export default function AdminPage() {
         <div className="brand-lockup">
           <span>Spin &amp; Win Admin</span>
         </div>
-        <button className="btn-ghost" style={{ width: "auto" }} onClick={logout}>
-          Log out
-        </button>
+        <div style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
+          <label style={{ display: "flex", gap: "0.4rem", alignItems: "center", margin: 0 }}>
+            <span style={{ fontSize: "0.85rem", opacity: 0.75 }}>Location</span>
+            <select
+              value={locationId}
+              onChange={(e) => setLocationId(e.target.value)}
+              style={{ minWidth: 180 }}
+            >
+              {locations.map((loc) => (
+                <option key={loc.id} value={loc.id}>
+                  {loc.name}
+                  {!loc.active ? " (inactive)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          {selectedLocation ? (
+            <a
+              className="btn-ghost"
+              style={{ width: "auto", textDecoration: "none" }}
+              href={`/l/${selectedLocation.slug}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Open game
+            </a>
+          ) : null}
+          <button className="btn-ghost" style={{ width: "auto" }} onClick={logout}>
+            Log out
+          </button>
+        </div>
       </header>
 
       {error && <p className="form-error">{error}</p>}
@@ -365,6 +589,8 @@ export default function AdminPage() {
             ["winners", "Winners"],
             ["prizes", "Prizes"],
             ["campaign", "Campaign"],
+            ["ads", "Ads"],
+            ["locations", "Locations"],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -786,14 +1012,36 @@ export default function AdminPage() {
                 <tr>
                   <td>Coffee wins / day</td>
                   <td>
-                    <strong className="stat-coffee">4</strong>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={campaignForm.dailyCoffeeCap}
+                      onChange={(e) =>
+                        setCampaignForm((prev) => ({
+                          ...prev,
+                          dailyCoffeeCap: Number(e.target.value),
+                        }))
+                      }
+                    />
                   </td>
                   <td>—</td>
                 </tr>
                 <tr>
                   <td>Snacks wins / day</td>
                   <td>
-                    <strong className="stat-snacks">3</strong>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={campaignForm.dailySnacksCap}
+                      onChange={(e) =>
+                        setCampaignForm((prev) => ({
+                          ...prev,
+                          dailySnacksCap: Number(e.target.value),
+                        }))
+                      }
+                    />
                   </td>
                   <td>—</td>
                 </tr>
@@ -874,6 +1122,392 @@ export default function AdminPage() {
                   </td>
                   <td>—</td>
                 </tr>
+                <tr>
+                  <td>Logo URL</td>
+                  <td>
+                    <input
+                      type="text"
+                      style={{ minWidth: 220, width: "100%" }}
+                      value={campaignForm.logoUrl}
+                      onChange={(e) =>
+                        setCampaignForm((prev) => ({
+                          ...prev,
+                          logoUrl: e.target.value,
+                        }))
+                      }
+                    />
+                  </td>
+                  <td>—</td>
+                </tr>
+                <tr>
+                  <td>Headline</td>
+                  <td>
+                    <input
+                      type="text"
+                      style={{ minWidth: 220, width: "100%" }}
+                      value={campaignForm.headline}
+                      onChange={(e) =>
+                        setCampaignForm((prev) => ({
+                          ...prev,
+                          headline: e.target.value,
+                        }))
+                      }
+                    />
+                  </td>
+                  <td>—</td>
+                </tr>
+                <tr>
+                  <td>Subheadline</td>
+                  <td>
+                    <input
+                      type="text"
+                      style={{ minWidth: 220, width: "100%" }}
+                      value={campaignForm.subheadline}
+                      onChange={(e) =>
+                        setCampaignForm((prev) => ({
+                          ...prev,
+                          subheadline: e.target.value,
+                        }))
+                      }
+                    />
+                  </td>
+                  <td>—</td>
+                </tr>
+                <tr>
+                  <td>Primary color</td>
+                  <td>
+                    <input
+                      type="color"
+                      value={campaignForm.primaryColor}
+                      onChange={(e) =>
+                        setCampaignForm((prev) => ({
+                          ...prev,
+                          primaryColor: e.target.value,
+                        }))
+                      }
+                    />
+                  </td>
+                  <td>—</td>
+                </tr>
+                <tr>
+                  <td>Accent color</td>
+                  <td>
+                    <input
+                      type="color"
+                      value={campaignForm.accentColor}
+                      onChange={(e) =>
+                        setCampaignForm((prev) => ({
+                          ...prev,
+                          accentColor: e.target.value,
+                        }))
+                      }
+                    />
+                  </td>
+                  <td>—</td>
+                </tr>
+                <tr>
+                  <td>Background</td>
+                  <td>
+                    <input
+                      type="color"
+                      value={campaignForm.backgroundColor}
+                      onChange={(e) =>
+                        setCampaignForm((prev) => ({
+                          ...prev,
+                          backgroundColor: e.target.value,
+                        }))
+                      }
+                    />
+                  </td>
+                  <td>—</td>
+                </tr>
+                <tr>
+                  <td>Surface</td>
+                  <td>
+                    <input
+                      type="color"
+                      value={campaignForm.surfaceColor}
+                      onChange={(e) =>
+                        setCampaignForm((prev) => ({
+                          ...prev,
+                          surfaceColor: e.target.value,
+                        }))
+                      }
+                    />
+                  </td>
+                  <td>—</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {tab === "ads" && (
+        <section className="admin-card">
+          <p style={{ opacity: 0.75, fontSize: "0.9rem" }}>
+            Ads for this location appear after spins and under Offers. Use a
+            public image path like <code>/ads1.png</code> or a full URL.
+          </p>
+          <div className="admin-toolbar" style={{ gap: "0.65rem", flexWrap: "wrap" }}>
+            <input
+              type="text"
+              placeholder="Title"
+              value={adDraft.title}
+              onChange={(e) =>
+                setAdDraft((prev) => ({ ...prev, title: e.target.value }))
+              }
+              style={{ minWidth: 140 }}
+            />
+            <input
+              type="text"
+              placeholder="Image URL (/ads1.png)"
+              value={adDraft.imageUrl}
+              onChange={(e) =>
+                setAdDraft((prev) => ({ ...prev, imageUrl: e.target.value }))
+              }
+              style={{ minWidth: 180 }}
+            />
+            <input
+              type="url"
+              placeholder="Link URL (optional)"
+              value={adDraft.linkUrl}
+              onChange={(e) =>
+                setAdDraft((prev) => ({ ...prev, linkUrl: e.target.value }))
+              }
+              style={{ minWidth: 180 }}
+            />
+            <input
+              type="text"
+              placeholder="CTA label"
+              value={adDraft.ctaLabel}
+              onChange={(e) =>
+                setAdDraft((prev) => ({ ...prev, ctaLabel: e.target.value }))
+              }
+              style={{ minWidth: 110 }}
+            />
+            <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <input
+                type="checkbox"
+                checked={adDraft.active}
+                onChange={(e) =>
+                  setAdDraft((prev) => ({ ...prev, active: e.target.checked }))
+                }
+              />
+              Active
+            </label>
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ width: "auto" }}
+              disabled={adSaving || !adDraft.title.trim() || !adDraft.imageUrl.trim()}
+              onClick={() =>
+                saveAd({
+                  title: adDraft.title.trim(),
+                  imageUrl: adDraft.imageUrl.trim(),
+                  linkUrl: adDraft.linkUrl.trim() || null,
+                  altText: adDraft.altText.trim() || null,
+                  ctaLabel: adDraft.ctaLabel.trim() || "Reach out",
+                  active: adDraft.active,
+                })
+              }
+            >
+              {adSaving ? "Saving..." : "Add ad"}
+            </button>
+          </div>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>Preview</th>
+                  <th>Title</th>
+                  <th>Image</th>
+                  <th>Link</th>
+                  <th>CTA</th>
+                  <th>Active</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {adsList.map((ad, idx) => (
+                  <tr key={ad.id}>
+                    <td>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={ad.imageUrl}
+                        alt={ad.title}
+                        style={{
+                          width: 48,
+                          height: 72,
+                          objectFit: "cover",
+                          borderRadius: 6,
+                          background: "#0b1c3a",
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="text"
+                        value={ad.title}
+                        onChange={(e) => {
+                          const next = [...adsList];
+                          next[idx] = { ...ad, title: e.target.value };
+                          setAdsList(next);
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="text"
+                        style={{ minWidth: 140 }}
+                        value={ad.imageUrl}
+                        onChange={(e) => {
+                          const next = [...adsList];
+                          next[idx] = { ...ad, imageUrl: e.target.value };
+                          setAdsList(next);
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="text"
+                        style={{ minWidth: 140 }}
+                        value={ad.linkUrl || ""}
+                        onChange={(e) => {
+                          const next = [...adsList];
+                          next[idx] = {
+                            ...ad,
+                            linkUrl: e.target.value || null,
+                          };
+                          setAdsList(next);
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="text"
+                        style={{ width: 100 }}
+                        value={ad.ctaLabel}
+                        onChange={(e) => {
+                          const next = [...adsList];
+                          next[idx] = { ...ad, ctaLabel: e.target.value };
+                          setAdsList(next);
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="checkbox"
+                        checked={ad.active}
+                        onChange={(e) => {
+                          const next = [...adsList];
+                          next[idx] = { ...ad, active: e.target.checked };
+                          setAdsList(next);
+                        }}
+                      />
+                    </td>
+                    <td style={{ display: "flex", gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        style={{ width: "auto", minHeight: 36 }}
+                        onClick={() => saveAd(ad)}
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        style={{ width: "auto", minHeight: 36 }}
+                        onClick={() => deleteAd(ad.id, ad.title)}
+                      >
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {adsList.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} style={{ opacity: 0.65 }}>
+                      No ads yet for this location.
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {tab === "locations" && (
+        <section className="admin-card">
+          <div className="admin-toolbar" style={{ gap: "0.75rem", flexWrap: "wrap" }}>
+            <input
+              type="text"
+              placeholder="New restaurant name"
+              value={newLocationName}
+              onChange={(e) => setNewLocationName(e.target.value)}
+              style={{ minWidth: 220 }}
+            />
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ width: "auto" }}
+              disabled={creatingLocation || !newLocationName.trim()}
+              onClick={createLocation}
+            >
+              {creatingLocation ? "Creating..." : "Add location"}
+            </button>
+          </div>
+          <p style={{ opacity: 0.7, fontSize: "0.9rem" }}>
+            Each location gets its own game link, prizes, daily caps, and branding.
+            Share <code>/l/slug</code> (QR) with that restaurant.
+          </p>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Slug / link</th>
+                  <th>Status</th>
+                  <th>Plays/day</th>
+                  <th>Caps</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {locations.map((loc) => (
+                  <tr key={loc.id}>
+                    <td>
+                      <strong>{loc.name}</strong>
+                    </td>
+                    <td>
+                      <a href={`/l/${loc.slug}`} target="_blank" rel="noreferrer">
+                        /l/{loc.slug}
+                      </a>
+                    </td>
+                    <td>
+                      {loc.active ? (loc.enabled ? "Live" : "Paused") : "Inactive"}
+                    </td>
+                    <td>{loc.maxPlaysPerDay}</td>
+                    <td>
+                      C{loc.dailyCoffeeCap} / S{loc.dailySnacksCap}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        style={{ width: "auto", minHeight: 36 }}
+                        onClick={() => {
+                          setLocationId(loc.id);
+                          setTab("campaign");
+                        }}
+                      >
+                        Edit settings
+                      </button>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

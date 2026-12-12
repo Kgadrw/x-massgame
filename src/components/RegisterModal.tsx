@@ -13,11 +13,19 @@ type ParticipantStatus = {
 
 type Props = {
   open: boolean;
+  locationSlug: string;
+  headline?: string;
   onSuccess: (participant: ParticipantStatus) => void;
   onClose?: () => void;
 };
 
-export function RegisterModal({ open, onSuccess, onClose }: Props) {
+export function RegisterModal({
+  open,
+  locationSlug,
+  headline = "Spin The Wheel",
+  onSuccess,
+  onClose,
+}: Props) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -49,12 +57,15 @@ export function RegisterModal({ open, onSuccess, onClose }: Props) {
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id="register-title" className="festive-title">
-          Spin The Wheel
+          {headline}
         </h2>
         <p className="festive-copy">
           Submit your details and play the game
         </p>
-        <RegistrationForm onSuccess={onSuccess} />
+        <RegistrationForm
+          locationSlug={locationSlug}
+          onSuccess={onSuccess}
+        />
       </div>
     </div>,
     document.body,

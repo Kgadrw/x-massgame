@@ -12,6 +12,7 @@ const schema = z.object({
     .regex(/^[a-z0-9_.:-]+$/i),
   path: z.string().trim().max(200).optional(),
   sessionId: z.string().trim().max(80).optional(),
+  locationSlug: z.string().trim().max(64).optional(),
   meta: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
 });
 
@@ -35,8 +36,17 @@ export async function POST(request: Request) {
   }
 
   try {
+    let locationId: string | null = null;
+    if (parsed.data.locationSlug) {
+      const loc = await prisma.location.findUnique({
+        where: { slug: parsed.data.locationSlug },
+        select: { id: true },
+      });
+      locationId = loc?.id ?? null;
+    }
     await prisma.analyticsEvent.create({
       data: {
+        locationId,
         name: parsed.data.name,
         path: parsed.data.path ?? null,
         sessionId: parsed.data.sessionId ?? null,

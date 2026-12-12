@@ -577,8 +577,16 @@ a {
   width: min(360px, 100%);
   max-height: min(90vh, 90dvh, 720px);
   overflow: auto;
+  overflow-x: hidden;
   animation: modal-pop 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
   -webkit-overflow-scrolling: touch;
+}
+
+.ad-modal.festive-panel {
+  /* Keep poster visible — festive-panel overflow:hidden collapses tall ads */
+  overflow: hidden !important;
+  padding: 0.75rem !important;
+  gap: 0.65rem;
 }
 
 .ad-close {
@@ -599,25 +607,35 @@ a {
 
 .ad-poster {
   display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  max-height: min(68vh, 560px);
   overflow: hidden;
-  margin-top: 0.35rem;
-  border-radius: 16px;
-  box-shadow: var(--shadow-md);
+  margin: 0;
+  border-radius: 14px;
+  box-shadow: none;
+  background: rgba(0, 0, 0, 0.2);
 }
 
 .ad-poster img {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  min-height: min(52vh, 420px);
+  max-height: min(68vh, 560px);
+  object-fit: cover;
+  object-position: center top;
 }
 
 .ad-actions-row {
   display: flex;
+  flex: 0 0 auto;
   flex-direction: row;
   align-items: stretch;
   gap: 0.5rem;
   width: 100%;
-  margin-top: 0.75rem;
+  margin-top: 0;
 }
 
 .ad-actions-row .ad-cta,

@@ -13,13 +13,17 @@ export async function GET(request: Request) {
   const q = searchParams.get("q")?.trim() || "";
   const from = searchParams.get("from");
   const to = searchParams.get("to");
+  const locationId = searchParams.get("locationId") || undefined;
   const page = Math.max(1, Number(searchParams.get("page") || 1));
   const pageSize = Math.min(100, Math.max(10, Number(searchParams.get("pageSize") || 25)));
 
   const where: {
+    locationId?: string;
     OR?: { fullName?: { contains: string }; phone?: { contains: string }; email?: { contains: string } }[];
     createdAt?: { gte?: Date; lte?: Date };
   } = {};
+
+  if (locationId) where.locationId = locationId;
 
   if (q) {
     where.OR = [

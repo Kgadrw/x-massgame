@@ -11,10 +11,11 @@ type ParticipantStatus = {
 };
 
 type Props = {
+  locationSlug: string;
   onSuccess: (participant: ParticipantStatus) => void;
 };
 
-export function RegistrationForm({ onSuccess }: Props) {
+export function RegistrationForm({ locationSlug, onSuccess }: Props) {
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -31,6 +32,7 @@ export function RegistrationForm({ onSuccess }: Props) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          locationSlug,
           fullName,
           phone,
           email,

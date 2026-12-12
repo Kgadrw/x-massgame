@@ -10,39 +10,99 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+model Location {
+  id             String   @id @default(cuid())
+  slug           String   @unique
+  name           String
+  active         Boolean  @default(true)
+  enabled        Boolean  @default(true)
+  maxPlaysPerDay Int      @default(2)
+  dailyCoffeeCap Int      @default(4)
+  dailySnacksCap Int      @default(3)
+  whatsappNumber String   @default("+250790533144")
+  websiteUrl     String   @default("https://homehelp.rw")
+  instagramUrl   String   @default("https://www.instagram.com/homehelp.rw")
+  logoUrl        String   @default("/homehelp-xmas.png")
+  headline       String   @default("Spin The Wheel")
+  subheadline    String   @default("Win free coffee or snacks from HomeHelp.")
+  primaryColor   String   @default("#1f6b45")
+  accentColor    String   @default("#c41e3a")
+  backgroundColor String  @default("#0b1c3a")
+  surfaceColor   String   @default("#102448")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  prizes         Prize[]
+  ads            LocationAd[]
+  participants   Participant[]
+  plays          GamePlay[]
+  winners        Winner[]
+  dailyCampaigns DailyCampaign[]
+  analytics      AnalyticsEvent[]
+}
+
+model LocationAd {
+  id         String   @id @default(cuid())
+  locationId String
+  location   Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  title      String   @default("Offer")
+  imageUrl   String
+  linkUrl    String?
+  altText    String?
+  ctaLabel   String   @default("Reach out")
+  active     Boolean  @default(true)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([locationId, active, sortOrder])
+}
+
 model Participant {
   id               String     @id @default(cuid())
+  locationId       String
+  location         Location   @relation(fields: [locationId], references: [id])
   fullName         String
-  phone            String     @unique
+  phone            String
   email            String?
   marketingConsent Boolean    @default(false)
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
   plays            GamePlay[]
   wins             Winner[]
+
+  @@unique([locationId, phone])
+  @@index([locationId])
 }
 
 model Prize {
-  id               String     @id @default(cuid())
-  name             String
-  description      String
-  type             String
-  quantity         Int
-  remaining        Int
-  active           Boolean    @default(true)
+  id                String     @id @default(cuid())
+  locationId        String
+  location          Location   @relation(fields: [locationId], references: [id])
+  name              String
+  description       String
+  type              String
+  quantity          Int
+  remaining         Int
+  active            Boolean    @default(true)
   claimInstructions String?
-  segmentKey       String     @unique
-  color            String
-  isWinning        Boolean    @default(true)
-  sortOrder        Int        @default(0)
-  createdAt        DateTime   @default(now())
-  updatedAt        DateTime   @updatedAt
-  plays            GamePlay[]
-  wins             Winner[]
+  segmentKey        String
+  color             String
+  isWinning         Boolean    @default(true)
+  sortOrder         Int        @default(0)
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  plays             GamePlay[]
+  wins              Winner[]
+
+  @@unique([locationId, segmentKey])
+  @@index([locationId, active, sortOrder])
 }
 
 model GamePlay {
   id            String      @id @default(cuid())
+  locationId    String
+  location      Location    @relation(fields: [locationId], references: [id])
   participantId String
   participant   Participant @relation(fields: [participantId], references: [id])
   playDate      String
@@ -53,11 +113,14 @@ model GamePlay {
   createdAt     DateTime    @default(now())
 
   @@index([participantId, playDate])
+  @@index([locationId, playDate])
   @@index([playDate])
 }
 
 model Winner {
   id            String      @id @default(cuid())
+  locationId    String
+  location      Location    @relation(fields: [locationId], references: [id])
   participantId String
   participant   Participant @relation(fields: [participantId], references: [id])
   prizeId       String
@@ -68,12 +131,15 @@ model Winner {
   createdAt     DateTime    @default(now())
 
   @@unique([participantId, winningDate])
+  @@index([locationId, winningDate])
   @@index([winningDate])
 }
 
 model DailyCampaign {
   id                String   @id @default(cuid())
-  date              String   @unique
+  locationId        String
+  location          Location @relation(fields: [locationId], references: [id])
+  date              String
   winnerQuota       Int
   coffeeWins        Int      @default(0)
   snacksWins        Int      @default(0)
@@ -82,6 +148,9 @@ model DailyCampaign {
   totalWinners      Int      @default(0)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
+
+  @@unique([locationId, date])
+  @@index([date])
 }
 
 model CampaignConfig {
@@ -104,14 +173,17 @@ model AdminUser {
 }
 
 model AnalyticsEvent {
-  id        String   @id @default(cuid())
-  name      String
-  path      String?
-  meta      String?
-  sessionId String?
-  createdAt DateTime @default(now())
+  id         String    @id @default(cuid())
+  locationId String?
+  location   Location? @relation(fields: [locationId], references: [id])
+  name       String
+  path       String?
+  meta       String?
+  sessionId  String?
+  createdAt  DateTime  @default(now())
 
   @@index([name, createdAt])
   @@index([createdAt])
   @@index([sessionId])
+  @@index([locationId, createdAt])
 }

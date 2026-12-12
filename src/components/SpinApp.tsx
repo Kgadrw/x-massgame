@@ -7,15 +7,27 @@ import { HomeHelpDiscover } from "./HomeHelpDiscover";
 import { RegisterModal } from "./RegisterModal";
 import { HowToPlay } from "./HowToPlay";
 import { Snowfall } from "./Snowfall";
-import { AdModal } from "./AdModal";
+import { AdModal, type AdCreative } from "./AdModal";
 import { PageSkeleton } from "./PageSkeleton";
 import { UnlockPromptModal } from "./UnlockPromptModal";
-import { track } from "@/lib/analytics";
+import { setAnalyticsLocation, track } from "@/lib/analytics";
 
 const DISCOVER_KEY = "hh_discover_seen";
 const AD_COOLDOWN_KEY = "hh_ad_last";
 const AD_COOLDOWN_MS = 12_000; // avoid double-open; still show often between spins
 const HOWTO_KEY = "hh_howto_seen";
+
+type LocationBranding = {
+  slug: string;
+  name: string;
+  logoUrl: string;
+  headline: string;
+  subheadline: string;
+  primaryColor: string;
+  accentColor: string;
+  backgroundColor: string;
+  surfaceColor: string;
+};
 
 type Participant = {
   firstName: string;
@@ -38,7 +50,11 @@ type SpinResult = {
   firstName: string;
 };
 
-export function SpinApp() {
+type Props = {
+  locationSlug?: string;
+};
+
+export function SpinApp({ locationSlug = "homehelp" }: Props) {
   const [segments, setSegments] = useState<WheelSegment[]>([]);
   const [participant, setParticipant] = useState<Participant | null>(null);
   const [spinning, setSpinning] = useState(false);
@@ -50,23 +66,79 @@ export function SpinApp() {
   const [campaignEnabled, setCampaignEnabled] = useState(true);
   const [whatsappNumber, setWhatsappNumber] = useState("+250790533144");
   const [websiteUrl, setWebsiteUrl] = useState("https://homehelp.rw");
+  const [branding, setBranding] = useState<LocationBranding>({
+    slug: locationSlug,
+    name: "HomeHelp",
+    logoUrl: "/homehelp-xmas.png",
+    headline: "Spin The Wheel",
+    subheadline: "Win free coffee or snacks from HomeHelp.",
+    primaryColor: "#1f6b45",
+    accentColor: "#c41e3a",
+    backgroundColor: "#0b1c3a",
+    surfaceColor: "#102448",
+  });
   const [showDiscover, setShowDiscover] = useState(false);
   const [showAd, setShowAd] = useState(false);
+  const [ads, setAds] = useState<AdCreative[]>([]);
+  const [activeAd, setActiveAd] = useState<AdCreative | null>(null);
   const [showHowTo, setShowHowTo] = useState(false);
   const [registerDismissed, setRegisterDismissed] = useState(false);
   const [showUnlockPrompt, setShowUnlockPrompt] = useState(false);
 
   useEffect(() => {
+    setAnalyticsLocation(locationSlug);
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/session");
+        const res = await fetch(
+          `/api/session?location=${encodeURIComponent(locationSlug)}`,
+        );
         const data = await res.json();
         if (cancelled) return;
+        if (data.error) {
+          setError(data.error);
+          setLoadingSession(false);
+          return;
+        }
         setSegments(data.segments || []);
         setCampaignEnabled(data.campaignEnabled !== false);
         setWhatsappNumber(data.whatsappNumber || "+250790533144");
         setWebsiteUrl(data.websiteUrl || "https://homehelp.rw");
+        setAds(
+          Array.isArray(data.ads)
+            ? data.ads.map(
+                (a: {
+                  src?: string;
+                  imageUrl?: string;
+                  alt?: string;
+                  title?: string;
+                  linkUrl?: string | null;
+                  ctaLabel?: string;
+                }) => ({
+                  src: a.src || a.imageUrl || "/ads1.png",
+                  alt: a.alt || a.title || "Offer",
+                  title: a.title,
+                  linkUrl: a.linkUrl,
+                  ctaLabel: a.ctaLabel || "Reach out",
+                }),
+              )
+            : [],
+        );
+        if (data.location) {
+          setBranding({
+            slug: data.location.slug || locationSlug,
+            name: data.location.name || "HomeHelp",
+            logoUrl: data.location.logoUrl || "/homehelp-xmas.png",
+            headline: data.location.headline || "Spin The Wheel",
+            subheadline:
+              data.location.subheadline ||
+              "Win free coffee or snacks from HomeHelp.",
+            primaryColor: data.location.primaryColor || "#1f6b45",
+            accentColor: data.location.accentColor || "#c41e3a",
+            backgroundColor: data.location.backgroundColor || "#0b1c3a",
+            surfaceColor: data.location.surfaceColor || "#102448",
+          });
+        }
         if (data.participant) {
           setParticipant(data.participant);
         }
@@ -126,7 +198,7 @@ export function SpinApp() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [locationSlug]);
 
   const openRegister = useCallback(() => {
     setRegisterDismissed(false);
@@ -205,7 +277,11 @@ export function SpinApp() {
     pendingResultRef.current = null;
 
     try {
-      const res = await fetch("/api/spin", { method: "POST" });
+      const res = await fetch("/api/spin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ locationSlug }),
+      });
       const data = await res.json();
       if (!res.ok) {
         setSpinning(false);
@@ -228,15 +304,18 @@ export function SpinApp() {
   };
 
   const maybeShowAd = useCallback(() => {
+    if (ads.length === 0) return;
     try {
       const last = Number(window.localStorage.getItem(AD_COOLDOWN_KEY) || "0");
       if (Number.isFinite(last) && Date.now() - last < AD_COOLDOWN_MS) return;
     } catch {
       // show anyway
     }
+    const pick = ads[Math.floor(Math.random() * ads.length)] || null;
+    setActiveAd(pick);
     track("ad_view");
     window.setTimeout(() => setShowAd(true), 450);
-  }, []);
+  }, [ads]);
 
   const maybeShowDiscover = useCallback(() => {
     try {
@@ -298,9 +377,24 @@ export function SpinApp() {
   const showRegister =
     !participant && !loadingSession && !registerDismissed;
 
+  const themeStyle = {
+    ["--hh-pine" as string]: branding.primaryColor,
+    ["--hh-pine-deep" as string]: branding.primaryColor,
+    ["--hh-accent" as string]: branding.accentColor,
+    ["--hh-navy" as string]: branding.backgroundColor,
+    ["--hh-navy-mid" as string]: branding.surfaceColor,
+    ["--apple-bg" as string]: branding.backgroundColor,
+  };
+
   return (
-    <div className="festive-scene">
-      <div className="festive-sky" aria-hidden />
+    <div className="festive-scene" style={themeStyle}>
+      <div
+        className="festive-sky"
+        aria-hidden
+        style={{
+          background: `radial-gradient(ellipse 80% 45% at 50% -5%, rgba(90, 140, 220, 0.28), transparent 60%), linear-gradient(180deg, ${branding.surfaceColor} 0%, ${branding.backgroundColor} 45%, #081530 100%)`,
+        }}
+      />
       <Snowfall />
 
       <div className="app-shell clean festive">
@@ -310,8 +404,8 @@ export function SpinApp() {
           <>
             <header className="festive-brand">
               <img
-                src="/homehelp-xmas.png"
-                alt="HomeHelp"
+                src={branding.logoUrl}
+                alt={branding.name}
                 className="festive-brand-logo"
                 width={80}
                 height={80}
@@ -319,8 +413,8 @@ export function SpinApp() {
             </header>
 
             <section className="intro">
-              <h1>Spin The Wheel</h1>
-              <p>Win free coffee or snacks from HomeHelp.</p>
+              <h1>{branding.headline}</h1>
+              <p>{branding.subheadline}</p>
             </section>
 
             {!campaignEnabled && (
@@ -357,6 +451,7 @@ export function SpinApp() {
                 prize={result.prize}
                 whatsappNumber={whatsappNumber}
                 websiteUrl={websiteUrl}
+                logoUrl={branding.logoUrl}
                 playsRemaining={result.playsRemaining}
                 onPlayAgain={clearResult}
                 onClose={closeResultModal}
@@ -415,13 +510,21 @@ export function SpinApp() {
                 >
                   WhatsApp
                 </a>
-                <button
-                  type="button"
-                  className="festive-footer-link"
-                  onClick={() => setShowAd(true)}
-                >
-                  Offers
-                </button>
+                {ads.length > 0 ? (
+                  <button
+                    type="button"
+                    className="festive-footer-link"
+                    onClick={() => {
+                      const pick =
+                        ads[Math.floor(Math.random() * ads.length)] || null;
+                      setActiveAd(pick);
+                      setShowAd(true);
+                      track("ad_view");
+                    }}
+                  >
+                    Offers
+                  </button>
+                ) : null}
               </nav>
             </footer>
           </>
@@ -437,6 +540,8 @@ export function SpinApp() {
         />
         <RegisterModal
           open={showRegister}
+          locationSlug={locationSlug}
+          headline={branding.headline}
           onSuccess={handleRegistered}
           onClose={closeRegister}
         />
@@ -450,6 +555,7 @@ export function SpinApp() {
           onClose={closeAd}
           websiteUrl={websiteUrl}
           whatsappNumber={whatsappNumber}
+          ad={activeAd}
         />
       </div>
     </div>
