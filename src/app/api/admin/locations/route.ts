@@ -57,6 +57,10 @@ export async function POST(request: Request) {
       slug,
       active: true,
       enabled: true,
+      showPartnership: true,
+      partnerLogoUrl: null,
+      partnerName: null,
+      subheadline: `Win free coffee or snacks at ${parsed.data.name}.`,
     },
   });
 
@@ -119,6 +123,9 @@ const patchSchema = z.object({
   websiteUrl: z.string().url().optional(),
   instagramUrl: z.string().url().optional(),
   logoUrl: z.string().trim().min(1).max(300).optional(),
+  partnerLogoUrl: z.string().trim().max(300).nullable().optional(),
+  partnerName: z.string().trim().max(80).nullable().optional(),
+  showPartnership: z.boolean().optional(),
   headline: z.string().trim().min(1).max(80).optional(),
   subheadline: z.string().trim().min(1).max(160).optional(),
   primaryColor: z.string().trim().min(4).max(20).optional(),

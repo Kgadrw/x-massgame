@@ -67,7 +67,7 @@ async function main() {
       "whatsappNumber" TEXT NOT NULL DEFAULT '+250790533144',
       "websiteUrl" TEXT NOT NULL DEFAULT 'https://homehelp.rw',
       "instagramUrl" TEXT NOT NULL DEFAULT 'https://www.instagram.com/homehelp.rw',
-      "logoUrl" TEXT NOT NULL DEFAULT '/homehelp-xmas.png',
+      "logoUrl" TEXT NOT NULL DEFAULT '/homehelp-logo.png',
       "headline" TEXT NOT NULL DEFAULT 'Spin The Wheel',
       "subheadline" TEXT NOT NULL DEFAULT 'Win free coffee or snacks from HomeHelp.',
       "primaryColor" TEXT NOT NULL DEFAULT '#1f6b45',

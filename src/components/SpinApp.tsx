@@ -21,6 +21,9 @@ type LocationBranding = {
   slug: string;
   name: string;
   logoUrl: string;
+  partnerLogoUrl: string | null;
+  partnerName: string | null;
+  showPartnership: boolean;
   headline: string;
   subheadline: string;
   primaryColor: string;
@@ -69,7 +72,10 @@ export function SpinApp({ locationSlug = "homehelp" }: Props) {
   const [branding, setBranding] = useState<LocationBranding>({
     slug: locationSlug,
     name: "HomeHelp",
-    logoUrl: "/homehelp-xmas.png",
+    logoUrl: "/homehelp-logo.png",
+    partnerLogoUrl: "/amigo-logo.png",
+    partnerName: "Amigo Coffee & Resto",
+    showPartnership: true,
     headline: "Spin The Wheel",
     subheadline: "Win free coffee or snacks from HomeHelp.",
     primaryColor: "#1f6b45",
@@ -128,7 +134,10 @@ export function SpinApp({ locationSlug = "homehelp" }: Props) {
           setBranding({
             slug: data.location.slug || locationSlug,
             name: data.location.name || "HomeHelp",
-            logoUrl: data.location.logoUrl || "/homehelp-xmas.png",
+            logoUrl: data.location.logoUrl || "/homehelp-logo.png",
+            partnerLogoUrl: data.location.partnerLogoUrl ?? null,
+            partnerName: data.location.partnerName ?? null,
+            showPartnership: data.location.showPartnership !== false,
             headline: data.location.headline || "Spin The Wheel",
             subheadline:
               data.location.subheadline ||
@@ -402,14 +411,45 @@ export function SpinApp({ locationSlug = "homehelp" }: Props) {
           <PageSkeleton />
         ) : (
           <>
-            <header className="festive-brand">
-              <img
-                src={branding.logoUrl}
-                alt={branding.name}
-                className="festive-brand-logo"
-                width={80}
-                height={80}
-              />
+            <header
+              className={
+                branding.showPartnership && branding.partnerLogoUrl
+                  ? "festive-brand partnership"
+                  : "festive-brand"
+              }
+            >
+              {branding.showPartnership && branding.partnerLogoUrl ? (
+                <>
+                  <p className="partnership-label">In partnership</p>
+                  <div className="partnership-logos">
+                    <img
+                      src={branding.logoUrl}
+                      alt={branding.name}
+                      className="festive-brand-logo"
+                      width={80}
+                      height={80}
+                    />
+                    <span className="partnership-amp" aria-hidden="true">
+                      ×
+                    </span>
+                    <img
+                      src={branding.partnerLogoUrl}
+                      alt={branding.partnerName || "Partner"}
+                      className="festive-brand-logo partnership-amigo"
+                      width={140}
+                      height={80}
+                    />
+                  </div>
+                </>
+              ) : (
+                <img
+                  src={branding.logoUrl}
+                  alt={branding.name}
+                  className="festive-brand-logo"
+                  width={80}
+                  height={80}
+                />
+              )}
             </header>
 
             <section className="intro">

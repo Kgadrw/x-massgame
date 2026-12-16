@@ -63,17 +63,32 @@ export async function POST(request: Request) {
   const key = `uploads/${randomBytes(8).toString("hex")}.${ext}`;
 
   try {
-    if (process.env.BLOB_READ_WRITE_TOKEN) {
+    const blobToken = process.env.BLOB_READ_WRITE_TOKEN;
+    const canUseBlob =
+      Boolean(blobToken) ||
+      Boolean(process.env.BLOB_STORE_ID && process.env.VERCEL_OIDC_TOKEN);
+
+    if (canUseBlob) {
       const blob = await put(key, bytes, {
         access: "public",
         contentType: file.type,
-        token: process.env.BLOB_READ_WRITE_TOKEN,
+        ...(blobToken ? { token: blobToken } : {}),
         addRandomSuffix: false,
       });
       return NextResponse.json({ ok: true, url: blob.url });
     }
 
-    // Local / non-Blob environments: write into public/uploads
+    if (process.env.VERCEL) {
+      return NextResponse.json(
+        {
+          error:
+            "Upload failed. Add a Vercel Blob store (BLOB_READ_WRITE_TOKEN) to this project.",
+        },
+        { status: 500 },
+      );
+    }
+
+    // Local fallback when Blob is not configured: write into public/uploads
     const uploadsDir = path.join(process.cwd(), "public", "uploads");
     await mkdir(uploadsDir, { recursive: true });
     const filename = key.replace(/^uploads\//, "");
@@ -84,7 +99,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Upload failed. On Vercel, add BLOB_READ_WRITE_TOKEN (Vercel Blob).",
+          "Upload failed. Check BLOB_READ_WRITE_TOKEN / Vercel Blob connection.",
       },
       { status: 500 },
     );

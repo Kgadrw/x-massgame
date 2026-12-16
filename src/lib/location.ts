@@ -16,6 +16,9 @@ export type LocationPublic = {
   websiteUrl: string;
   instagramUrl: string;
   logoUrl: string;
+  partnerLogoUrl: string | null;
+  partnerName: string | null;
+  showPartnership: boolean;
   headline: string;
   subheadline: string;
   primaryColor: string;
@@ -49,7 +52,13 @@ function toPublic(
     whatsappNumber: loc.whatsappNumber,
     websiteUrl: loc.websiteUrl,
     instagramUrl: loc.instagramUrl,
-    logoUrl: loc.logoUrl,
+    logoUrl:
+      loc.logoUrl === "/homehelp-xmas.png"
+        ? "/homehelp-logo.png"
+        : loc.logoUrl,
+    partnerLogoUrl: loc.partnerLogoUrl ?? null,
+    partnerName: loc.partnerName ?? null,
+    showPartnership: loc.showPartnership !== false,
     headline: loc.headline,
     subheadline: loc.subheadline,
     primaryColor: loc.primaryColor,

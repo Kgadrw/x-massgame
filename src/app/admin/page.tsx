@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { InsightsCharts } from "@/components/InsightsCharts";
+import { CampaignQr } from "@/components/CampaignQr";
 
 type Tab =
   | "overview"
@@ -38,6 +39,9 @@ type LocationRow = {
   websiteUrl: string;
   instagramUrl: string;
   logoUrl: string;
+  partnerLogoUrl: string | null;
+  partnerName: string | null;
+  showPartnership: boolean;
   headline: string;
   subheadline: string;
   primaryColor: string;
@@ -173,7 +177,10 @@ export default function AdminPage() {
     whatsappNumber: "+250790533144",
     websiteUrl: "https://homehelp.rw",
     instagramUrl: "https://www.instagram.com/homehelp.rw",
-    logoUrl: "/homehelp-xmas.png",
+    logoUrl: "/homehelp-logo.png",
+    partnerLogoUrl: "/amigo-logo.png",
+    partnerName: "Amigo Coffee & Resto",
+    showPartnership: true,
     headline: "Spin The Wheel",
     subheadline: "Win free coffee or snacks from HomeHelp.",
     primaryColor: "#1f6b45",
@@ -189,6 +196,12 @@ export default function AdminPage() {
   const [locationId, setLocationId] = useState("");
   const [newLocationName, setNewLocationName] = useState("");
   const [creatingLocation, setCreatingLocation] = useState(false);
+  const [createdCampaign, setCreatedCampaign] = useState<{
+    id: string;
+    name: string;
+    slug: string;
+  } | null>(null);
+  const [qrSlug, setQrSlug] = useState<string | null>(null);
   const [adsList, setAdsList] = useState<AdRow[]>([]);
   const [adDraft, setAdDraft] = useState({
     title: "HomeHelp offer",
@@ -200,6 +213,18 @@ export default function AdminPage() {
   });
   const [adSaving, setAdSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [prizeDraft, setPrizeDraft] = useState({
+    name: "",
+    description: "",
+    type: "voucher",
+    quantity: 40,
+    remaining: 40,
+    color: "#0071e3",
+    isWinning: true,
+    claimInstructions: "Show this screen to staff to claim your prize.",
+    active: true,
+  });
+  const [prizeSaving, setPrizeSaving] = useState(false);
 
   const locQuery = locationId ? `locationId=${encodeURIComponent(locationId)}` : "";
 
@@ -289,7 +314,10 @@ export default function AdminPage() {
       websiteUrl: config.websiteUrl ?? "https://homehelp.rw",
       instagramUrl:
         config.instagramUrl ?? "https://www.instagram.com/homehelp.rw",
-      logoUrl: config.logoUrl ?? "/homehelp-xmas.png",
+      logoUrl: config.logoUrl ?? "/homehelp-logo.png",
+      partnerLogoUrl: config.partnerLogoUrl ?? "",
+      partnerName: config.partnerName ?? "",
+      showPartnership: config.showPartnership !== false,
       headline: config.headline ?? "Spin The Wheel",
       subheadline:
         config.subheadline ?? "Win free coffee or snacks from HomeHelp.",
@@ -380,7 +408,12 @@ export default function AdminPage() {
       const res = await fetch("/api/admin/campaign", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ locationId, ...campaignForm }),
+        body: JSON.stringify({
+          locationId,
+          ...campaignForm,
+          partnerLogoUrl: campaignForm.partnerLogoUrl.trim() || null,
+          partnerName: campaignForm.partnerName.trim() || null,
+        }),
       });
       if (!res.ok) {
         setError("Could not save campaign settings");
@@ -411,14 +444,22 @@ export default function AdminPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Could not create location");
+        setError(data.error || "Could not create campaign");
         return;
       }
       setNewLocationName("");
       await loadLocations();
-      if (data.location?.id) setLocationId(data.location.id);
+      if (data.location?.id) {
+        setLocationId(data.location.id);
+        setCreatedCampaign({
+          id: data.location.id,
+          name: data.location.name,
+          slug: data.location.slug,
+        });
+        setQrSlug(data.location.slug);
+      }
     } catch {
-      setError("Could not create location");
+      setError("Could not create campaign");
     } finally {
       setCreatingLocation(false);
     }
@@ -471,11 +512,92 @@ export default function AdminPage() {
   }
 
   async function savePrize(prize: Prize) {
-    await fetch("/api/admin/prizes", {
+    setError(null);
+    const res = await fetch("/api/admin/prizes", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...prize, locationId }),
     });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || "Could not save prize");
+      return;
+    }
+    await loadPrizes();
+  }
+
+  async function createPrize() {
+    if (!prizeDraft.name.trim()) {
+      setError("Enter a prize name");
+      return;
+    }
+    setPrizeSaving(true);
+    setError(null);
+    try {
+      const segmentKey = prizeDraft.name
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .slice(0, 32);
+      const res = await fetch("/api/admin/prizes", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          locationId,
+          name: prizeDraft.name.trim(),
+          description:
+            prizeDraft.description.trim() ||
+            `${prizeDraft.name.trim()} prize.`,
+          type: prizeDraft.isWinning ? prizeDraft.type : "none",
+          quantity: prizeDraft.isWinning ? prizeDraft.quantity : 0,
+          remaining: prizeDraft.isWinning ? prizeDraft.remaining : 0,
+          active: prizeDraft.active,
+          claimInstructions: prizeDraft.isWinning
+            ? prizeDraft.claimInstructions || null
+            : null,
+          segmentKey: segmentKey || `prize_${Date.now().toString(36)}`,
+          color: prizeDraft.color,
+          isWinning: prizeDraft.isWinning,
+          sortOrder: prizes.length,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || "Could not add prize");
+        return;
+      }
+      setPrizeDraft({
+        name: "",
+        description: "",
+        type: "voucher",
+        quantity: 40,
+        remaining: 40,
+        color: "#0071e3",
+        isWinning: true,
+        claimInstructions: "Show this screen to staff to claim your prize.",
+        active: true,
+      });
+      await loadPrizes();
+    } catch {
+      setError("Could not add prize");
+    } finally {
+      setPrizeSaving(false);
+    }
+  }
+
+  async function deletePrize(id: string, name: string) {
+    if (!window.confirm(`Delete prize “${name}”?`)) return;
+    setError(null);
+    const res = await fetch(
+      `/api/admin/prizes?id=${encodeURIComponent(id)}&locationId=${encodeURIComponent(locationId)}`,
+      { method: "DELETE" },
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(data.error || "Could not delete prize");
+      return;
+    }
     await loadPrizes();
   }
 
@@ -555,6 +677,12 @@ export default function AdminPage() {
   }
 
   const selectedLocation = locations.find((l) => l.id === locationId);
+  const publicOrigin = useMemo(() => {
+    if (typeof window === "undefined") return "";
+    return window.location.origin;
+  }, []);
+  const campaignUrlFor = (slug: string) =>
+    `${publicOrigin || "https://x-massgame.vercel.app"}/l/${slug}`;
 
   return (
     <div className="admin-shell">
@@ -615,7 +743,7 @@ export default function AdminPage() {
             ["prizes", "Prizes"],
             ["campaign", "Campaign"],
             ["ads", "Ads"],
-            ["locations", "Locations"],
+            ["locations", "Campaigns"],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -917,6 +1045,99 @@ export default function AdminPage() {
 
       {tab === "prizes" && (
         <section className="admin-card">
+          <p style={{ opacity: 0.75, fontSize: "0.9rem" }}>
+            Add wheel segments for this campaign. Winning coffee/snacks prizes
+            use the daily caps; non-winning rows are “try again” segments.
+          </p>
+          <div
+            className="admin-toolbar"
+            style={{ gap: "0.65rem", flexWrap: "wrap", alignItems: "flex-end" }}
+          >
+            <label style={{ display: "grid", gap: 4 }}>
+              <span style={{ fontSize: "0.75rem", opacity: 0.7 }}>Name</span>
+              <input
+                type="text"
+                placeholder="Free Coffee"
+                value={prizeDraft.name}
+                onChange={(e) =>
+                  setPrizeDraft((prev) => ({ ...prev, name: e.target.value }))
+                }
+                style={{ minWidth: 140 }}
+              />
+            </label>
+            <label style={{ display: "grid", gap: 4 }}>
+              <span style={{ fontSize: "0.75rem", opacity: 0.7 }}>Description</span>
+              <input
+                type="text"
+                placeholder="Enjoy a complimentary coffee"
+                value={prizeDraft.description}
+                onChange={(e) =>
+                  setPrizeDraft((prev) => ({
+                    ...prev,
+                    description: e.target.value,
+                  }))
+                }
+                style={{ minWidth: 180 }}
+              />
+            </label>
+            <label style={{ display: "grid", gap: 4 }}>
+              <span style={{ fontSize: "0.75rem", opacity: 0.7 }}>Color</span>
+              <input
+                type="color"
+                value={prizeDraft.color}
+                onChange={(e) =>
+                  setPrizeDraft((prev) => ({ ...prev, color: e.target.value }))
+                }
+              />
+            </label>
+            <label style={{ display: "grid", gap: 4 }}>
+              <span style={{ fontSize: "0.75rem", opacity: 0.7 }}>Qty</span>
+              <input
+                type="number"
+                min={0}
+                style={{ width: 70 }}
+                value={prizeDraft.quantity}
+                onChange={(e) => {
+                  const n = Number(e.target.value) || 0;
+                  setPrizeDraft((prev) => ({
+                    ...prev,
+                    quantity: n,
+                    remaining: n,
+                  }));
+                }}
+              />
+            </label>
+            <label
+              style={{
+                display: "inline-flex",
+                gap: 6,
+                alignItems: "center",
+                minHeight: 36,
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={prizeDraft.isWinning}
+                onChange={(e) =>
+                  setPrizeDraft((prev) => ({
+                    ...prev,
+                    isWinning: e.target.checked,
+                    type: e.target.checked ? "voucher" : "none",
+                  }))
+                }
+              />
+              Winning
+            </label>
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ width: "auto" }}
+              disabled={prizeSaving || !prizeDraft.name.trim()}
+              onClick={createPrize}
+            >
+              {prizeSaving ? "Adding..." : "Add prize"}
+            </button>
+          </div>
           <div className="admin-table-wrap">
             <table className="admin-table">
               <thead>
@@ -926,14 +1147,38 @@ export default function AdminPage() {
                   <th>Qty</th>
                   <th>Left</th>
                   <th>Active</th>
-                  <th>Save</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
                 {prizes.map((prize, idx) => (
                   <tr key={prize.id}>
-                    <td>{prize.name}</td>
-                    <td>{prize.isWinning ? "Yes" : "No"}</td>
+                    <td>
+                      <input
+                        type="text"
+                        style={{ minWidth: 120, width: "100%" }}
+                        value={prize.name}
+                        onChange={(e) => {
+                          const next = [...prizes];
+                          next[idx] = { ...prize, name: e.target.value };
+                          setPrizes(next);
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="checkbox"
+                        checked={prize.isWinning}
+                        onChange={(e) => {
+                          const next = [...prizes];
+                          next[idx] = {
+                            ...prize,
+                            isWinning: e.target.checked,
+                          };
+                          setPrizes(next);
+                        }}
+                      />
+                    </td>
                     <td>
                       <input
                         type="number"
@@ -975,17 +1220,33 @@ export default function AdminPage() {
                         }}
                       />
                     </td>
-                    <td>
+                    <td style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                       <button
+                        type="button"
                         className="btn-primary"
                         style={{ width: "auto", minHeight: 36 }}
                         onClick={() => savePrize(prize)}
                       >
                         Save
                       </button>
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        style={{ width: "auto", minHeight: 36 }}
+                        onClick={() => deletePrize(prize.id, prize.name)}
+                      >
+                        Delete
+                      </button>
                     </td>
                   </tr>
                 ))}
+                {prizes.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} style={{ opacity: 0.65 }}>
+                      No prizes yet. Add one above.
+                    </td>
+                  </tr>
+                ) : null}
               </tbody>
             </table>
           </div>
@@ -1148,7 +1409,7 @@ export default function AdminPage() {
                   <td>—</td>
                 </tr>
                 <tr>
-                  <td>Logo</td>
+                  <td>Primary logo</td>
                   <td>
                     <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1195,6 +1456,114 @@ export default function AdminPage() {
                           }}
                         />
                       </label>
+                    </div>
+                  </td>
+                  <td>—</td>
+                </tr>
+                <tr>
+                  <td>Show partnership</td>
+                  <td>
+                    <label style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
+                      <input
+                        type="checkbox"
+                        checked={campaignForm.showPartnership}
+                        onChange={(e) =>
+                          setCampaignForm((prev) => ({
+                            ...prev,
+                            showPartnership: e.target.checked,
+                          }))
+                        }
+                      />
+                      Show “In partnership” logos on the game page
+                    </label>
+                  </td>
+                  <td>—</td>
+                </tr>
+                <tr>
+                  <td>Partner name</td>
+                  <td>
+                    <input
+                      type="text"
+                      style={{ minWidth: 220, width: "100%" }}
+                      placeholder="Amigo Coffee & Resto"
+                      value={campaignForm.partnerName}
+                      onChange={(e) =>
+                        setCampaignForm((prev) => ({
+                          ...prev,
+                          partnerName: e.target.value,
+                        }))
+                      }
+                    />
+                  </td>
+                  <td>—</td>
+                </tr>
+                <tr>
+                  <td>Partner logo</td>
+                  <td>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                      {campaignForm.partnerLogoUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={campaignForm.partnerLogoUrl}
+                          alt="Partner logo preview"
+                          style={{
+                            width: 44,
+                            height: 44,
+                            objectFit: "contain",
+                            borderRadius: 8,
+                            background: "#fff",
+                          }}
+                        />
+                      ) : null}
+                      <input
+                        type="text"
+                        style={{ minWidth: 180, flex: 1 }}
+                        placeholder="/amigo-logo.png or uploaded URL"
+                        value={campaignForm.partnerLogoUrl}
+                        onChange={(e) =>
+                          setCampaignForm((prev) => ({
+                            ...prev,
+                            partnerLogoUrl: e.target.value,
+                          }))
+                        }
+                      />
+                      <label className="btn-ghost" style={{ width: "auto", minHeight: 36, cursor: "pointer" }}>
+                        {uploading ? "Uploading..." : "Upload"}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          hidden
+                          disabled={uploading}
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = "";
+                            if (!file) return;
+                            const url = await uploadImage(file);
+                            if (url) {
+                              setCampaignForm((prev) => ({
+                                ...prev,
+                                partnerLogoUrl: url,
+                                showPartnership: true,
+                              }));
+                            }
+                          }}
+                        />
+                      </label>
+                      {campaignForm.partnerLogoUrl ? (
+                        <button
+                          type="button"
+                          className="btn-ghost"
+                          style={{ width: "auto", minHeight: 36 }}
+                          onClick={() =>
+                            setCampaignForm((prev) => ({
+                              ...prev,
+                              partnerLogoUrl: "",
+                            }))
+                          }
+                        >
+                          Clear
+                        </button>
+                      ) : null}
                     </div>
                   </td>
                   <td>—</td>
@@ -1543,7 +1912,7 @@ export default function AdminPage() {
           <div className="admin-toolbar" style={{ gap: "0.75rem", flexWrap: "wrap" }}>
             <input
               type="text"
-              placeholder="New restaurant name"
+              placeholder="New campaign / venue name"
               value={newLocationName}
               onChange={(e) => setNewLocationName(e.target.value)}
               style={{ minWidth: 220 }}
@@ -1555,21 +1924,59 @@ export default function AdminPage() {
               disabled={creatingLocation || !newLocationName.trim()}
               onClick={createLocation}
             >
-              {creatingLocation ? "Creating..." : "Add location"}
+              {creatingLocation ? "Creating..." : "Add campaign"}
             </button>
           </div>
           <p style={{ opacity: 0.7, fontSize: "0.9rem" }}>
-            Each location gets its own game link, prizes, daily caps, and branding.
-            Share <code>/l/slug</code> (QR) with that restaurant.
+            Each campaign gets its own page, prizes, caps, ads, and partnership
+            logos. After create, download the QR and share the link at that venue.
           </p>
+
+          {createdCampaign ? (
+            <div className="campaign-created-panel">
+              <div>
+                <strong>Campaign ready: {createdCampaign.name}</strong>
+                <p style={{ margin: "0.35rem 0 0", opacity: 0.75 }}>
+                  Print or share this QR so guests open the right spin page.
+                </p>
+              </div>
+              <CampaignQr
+                url={campaignUrlFor(createdCampaign.slug)}
+                name={createdCampaign.name}
+                size={200}
+              />
+              <div className="campaign-qr-actions">
+                <button
+                  type="button"
+                  className="btn-primary"
+                  style={{ width: "auto" }}
+                  onClick={() => {
+                    setLocationId(createdCampaign.id);
+                    setTab("campaign");
+                  }}
+                >
+                  Edit branding & partnership
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  style={{ width: "auto" }}
+                  onClick={() => setCreatedCampaign(null)}
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           <div className="admin-table-wrap">
             <table className="admin-table">
               <thead>
                 <tr>
                   <th>Name</th>
-                  <th>Slug / link</th>
+                  <th>Link</th>
                   <th>Status</th>
-                  <th>Plays/day</th>
+                  <th>Partner</th>
                   <th>Caps</th>
                   <th></th>
                 </tr>
@@ -1588,11 +1995,25 @@ export default function AdminPage() {
                     <td>
                       {loc.active ? (loc.enabled ? "Live" : "Paused") : "Inactive"}
                     </td>
-                    <td>{loc.maxPlaysPerDay}</td>
+                    <td>
+                      {loc.showPartnership && loc.partnerLogoUrl
+                        ? loc.partnerName || "Partner logo set"
+                        : "—"}
+                    </td>
                     <td>
                       C{loc.dailyCoffeeCap} / S{loc.dailySnacksCap}
                     </td>
-                    <td>
+                    <td style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        style={{ width: "auto", minHeight: 36 }}
+                        onClick={() =>
+                          setQrSlug((prev) => (prev === loc.slug ? null : loc.slug))
+                        }
+                      >
+                        {qrSlug === loc.slug ? "Hide QR" : "QR code"}
+                      </button>
                       <button
                         type="button"
                         className="btn-ghost"
@@ -1610,6 +2031,19 @@ export default function AdminPage() {
               </tbody>
             </table>
           </div>
+
+          {qrSlug ? (
+            <div className="campaign-created-panel" style={{ marginTop: "1rem" }}>
+              <strong>
+                QR for {locations.find((l) => l.slug === qrSlug)?.name || qrSlug}
+              </strong>
+              <CampaignQr
+                url={campaignUrlFor(qrSlug)}
+                name={locations.find((l) => l.slug === qrSlug)?.name || qrSlug}
+                size={200}
+              />
+            </div>
+          ) : null}
         </section>
       )}
     </div>

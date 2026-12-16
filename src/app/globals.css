@@ -226,10 +226,46 @@ a {
   margin-bottom: 0.15rem;
 }
 
+.festive-brand.partnership {
+  gap: 0.4rem;
+}
+
+.partnership-label {
+  margin: 0;
+  color: rgba(244, 247, 255, 0.55);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.partnership-logos {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+}
+
+.partnership-amp {
+  color: rgba(244, 247, 255, 0.4);
+  font-size: 1.15rem;
+  font-weight: 300;
+  line-height: 1;
+}
+
 .festive-brand-logo {
   width: 80px;
   height: 80px;
   object-fit: contain;
+}
+
+.festive-brand-logo.partnership-amigo {
+  width: auto;
+  max-width: 148px;
+  height: 72px;
+  padding: 0.3rem 0.45rem;
+  background: #fff;
+  border-radius: 12px;
 }
 
 .app-shell.festive .intro h1 {
@@ -307,10 +343,22 @@ a {
   }
 }
 
+.ux-skel-partnership {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+}
+
 .ux-skel-logo {
   width: 80px;
   height: 80px;
   border-radius: 50%;
+}
+
+.ux-skel-logo-wide {
+  width: 132px;
+  border-radius: 12px;
 }
 
 .ux-skel-title {
@@ -2155,6 +2203,70 @@ table.admin-table {
   font-weight: 600;
 }
 
+.campaign-created-panel {
+  display: grid;
+  gap: 0.85rem;
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.03);
+}
+
+.campaign-qr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.campaign-qr-compact {
+  gap: 0.65rem;
+}
+
+.campaign-qr img {
+  display: block;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.campaign-qr-skel {
+  border-radius: 12px;
+  background: linear-gradient(
+    90deg,
+    rgba(15, 23, 42, 0.06),
+    rgba(15, 23, 42, 0.12),
+    rgba(15, 23, 42, 0.06)
+  );
+  background-size: 200% 100%;
+  animation: ux-shimmer 1.35s ease-in-out infinite;
+}
+
+.campaign-qr-meta {
+  display: grid;
+  gap: 0.55rem;
+  min-width: min(100%, 220px);
+}
+
+.campaign-qr-link {
+  color: #2f6fed;
+  font-size: 0.9rem;
+  word-break: break-all;
+}
+
+.campaign-qr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.campaign-qr-actions .btn-ghost,
+.campaign-qr-actions .btn-primary {
+  width: auto;
+  min-height: 36px;
+}
+
 .campaign-note {
   margin: 0;
   color: #6e6e73;
@@ -2318,6 +2430,20 @@ table.admin-table {
     height: 58px;
   }
 
+  .festive-brand-logo.partnership-amigo {
+    width: auto;
+    max-width: 118px;
+    height: 54px;
+  }
+
+  .ux-skel-logo-wide {
+    width: 110px;
+  }
+
+  .partnership-logos {
+    gap: 0.45rem;
+  }
+
   .intro {
     padding: 0 0.25rem;
   }
@@ -2467,6 +2593,23 @@ table.admin-table {
   .festive-logo {
     width: 48px;
     height: 48px;
+  }
+
+  .festive-brand-logo.partnership-amigo {
+    width: auto;
+    max-width: 100px;
+    height: 44px;
+    padding: 0.2rem 0.35rem;
+    border-radius: 10px;
+  }
+
+  .ux-skel-logo-wide {
+    width: 92px;
+  }
+
+  .partnership-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.12em;
   }
 
   .intro h1 {

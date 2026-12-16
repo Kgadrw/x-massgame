@@ -22,15 +22,18 @@ model Location {
   whatsappNumber String   @default("+250790533144")
   websiteUrl     String   @default("https://homehelp.rw")
   instagramUrl   String   @default("https://www.instagram.com/homehelp.rw")
-  logoUrl        String   @default("/homehelp-xmas.png")
-  headline       String   @default("Spin The Wheel")
-  subheadline    String   @default("Win free coffee or snacks from HomeHelp.")
-  primaryColor   String   @default("#1f6b45")
-  accentColor    String   @default("#c41e3a")
-  backgroundColor String  @default("#0b1c3a")
-  surfaceColor   String   @default("#102448")
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  logoUrl         String   @default("/homehelp-logo.png")
+  partnerLogoUrl  String?
+  partnerName     String?
+  showPartnership Boolean  @default(true)
+  headline        String   @default("Spin The Wheel")
+  subheadline     String   @default("Win free coffee or snacks from HomeHelp.")
+  primaryColor    String   @default("#1f6b45")
+  accentColor     String   @default("#c41e3a")
+  backgroundColor String   @default("#0b1c3a")
+  surfaceColor    String   @default("#102448")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   prizes         Prize[]
   ads            LocationAd[]

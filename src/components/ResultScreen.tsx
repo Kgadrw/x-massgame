@@ -39,7 +39,7 @@ export function ResultScreen({
   prize,
   whatsappNumber,
   websiteUrl = "https://homehelp.rw",
-  logoUrl = "/homehelp-xmas.png",
+  logoUrl = "/homehelp-logo.png",
   playsRemaining,
   onPlayAgain,
   onClose,

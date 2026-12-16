@@ -118,7 +118,7 @@ export function HomeHelpDiscover({
 
         <header className="discover-header">
           <img
-            src="/homehelp-xmas.png"
+            src="/homehelp-logo.png"
             alt="HomeHelp"
             className="festive-logo"
             width={64}
