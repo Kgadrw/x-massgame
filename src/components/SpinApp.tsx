@@ -429,9 +429,6 @@ export function SpinApp({ locationSlug = "homehelp" }: Props) {
                       width={80}
                       height={80}
                     />
-                    <span className="partnership-amp" aria-hidden="true">
-                      ×
-                    </span>
                     <img
                       src={branding.partnerLogoUrl}
                       alt={branding.partnerName || "Partner"}
