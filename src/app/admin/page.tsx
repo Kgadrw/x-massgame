@@ -172,8 +172,8 @@ export default function AdminPage() {
   const [enabled, setEnabled] = useState(true);
   const [campaignForm, setCampaignForm] = useState({
     maxPlaysPerDay: 2,
-    dailyCoffeeCap: 4,
-    dailySnacksCap: 3,
+    dailyCoffeeCap: 2,
+    dailySnacksCap: 2,
     whatsappNumber: "+250790533144",
     websiteUrl: "https://homehelp.rw",
     instagramUrl: "https://www.instagram.com/homehelp.rw",
@@ -308,8 +308,8 @@ export default function AdminPage() {
     setEnabled(Boolean(config.enabled));
     setCampaignForm({
       maxPlaysPerDay: config.maxPlaysPerDay ?? 2,
-      dailyCoffeeCap: config.dailyCoffeeCap ?? 4,
-      dailySnacksCap: config.dailySnacksCap ?? 3,
+      dailyCoffeeCap: config.dailyCoffeeCap ?? 2,
+      dailySnacksCap: config.dailySnacksCap ?? 2,
       whatsappNumber: config.whatsappNumber ?? "+250790533144",
       websiteUrl: config.websiteUrl ?? "https://homehelp.rw",
       instagramUrl:
@@ -799,13 +799,13 @@ export default function AdminPage() {
             <div className="stat stat-coffee">
               <span>Coffee</span>
               <strong>
-                {stats.today.coffeeWins ?? 0}/{stats.today.coffeeCap ?? 4}
+                {stats.today.coffeeWins ?? 0}/{stats.today.coffeeCap ?? 2}
               </strong>
             </div>
             <div className="stat stat-snacks">
               <span>Snacks</span>
               <strong>
-                {stats.today.snacksWins ?? 0}/{stats.today.snacksCap ?? 3}
+                {stats.today.snacksWins ?? 0}/{stats.today.snacksCap ?? 2}
               </strong>
             </div>
             <div className="stat stat-pending">
@@ -1334,7 +1334,9 @@ export default function AdminPage() {
                 <tr>
                   <td>Total wins / day</td>
                   <td>
-                    <strong className="stat-winners">7</strong>
+                    <strong className="stat-winners">
+                      {campaignForm.dailyCoffeeCap + campaignForm.dailySnacksCap}
+                    </strong>
                   </td>
                   <td>—</td>
                 </tr>
